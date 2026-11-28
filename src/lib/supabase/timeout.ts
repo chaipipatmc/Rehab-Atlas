@@ -17,6 +17,13 @@ export const SUPABASE_TIMEOUT_MS = {
   public: 8_000,
   /** Cookie-bound client for request-scoped pages/routes and middleware. */
   request: 10_000,
+  /**
+   * Middleware (/admin, /partner, /account, /auth). Vercel kills middleware
+   * that has not answered within 25s, and supabase-js retries a refresh-token
+   * call for up to 30s, so each call gets a short deadline and the whole
+   * auth step is capped by MIDDLEWARE_AUTH_BUDGET_MS (middleware-guard.ts).
+   */
+  middleware: 5_000,
   /** Service-role client default (agents, admin APIs, crons). */
   admin: 25_000,
   /** Fire-and-forget tracking endpoints (e.g. /api/pageview). */

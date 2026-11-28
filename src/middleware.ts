@@ -1,6 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_TIMEOUT_MS, fetchWithTimeout } from "@/lib/supabase/timeout";
+import {
+  DEADLINE_EXCEEDED,
+  MIDDLEWARE_AUTH_BUDGET_MS,
+  gateFor,
+  isTransportFailure,
+  unavailableResponse,
+  withDeadline,
+} from "@/lib/supabase/middleware-guard";
+
+type AuthOutcome =
+  | { kind: "ok"; userId: string | null; role: string | null }
+  | { kind: "unavailable"; reason: string };
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -17,7 +29,7 @@ export async function middleware(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
-      global: { fetch: fetchWithTimeout(SUPABASE_TIMEOUT_MS.request) },
+      global: { fetch: fetchWithTimeout(SUPABASE_TIMEOUT_MS.middleware) },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -37,52 +49,72 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  // Refresh session
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
   const pathname = request.nextUrl.pathname;
+  const gate = gateFor(pathname);
 
-  // Protect admin routes
-  if (pathname.startsWith("/admin")) {
-    if (!user) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/auth/login";
-      url.searchParams.set("redirect", pathname);
-      return NextResponse.redirect(url);
+  // Refresh session (+ role lookup on gated paths), bounded as a whole so a
+  // stuck Supabase can never push middleware past Vercel's 25s cutoff.
+  const authStep = async (): Promise<AuthOutcome> => {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+    if (error && isTransportFailure(error)) {
+      return { kind: "unavailable", reason: `auth: ${error.message}` };
     }
-
-    // Check admin role
-    const { data: profile } = await supabase
+    if (!user || !gate) {
+      return { kind: "ok", userId: user?.id ?? null, role: null };
+    }
+    const {
+      data: profile,
+      error: profileError,
+      status,
+    } = await supabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
       .single();
-
-    if (profile?.role !== "admin") {
-      const url = request.nextUrl.clone();
-      url.pathname = "/";
-      return NextResponse.redirect(url);
+    if (isTransportFailure(profileError, status)) {
+      return { kind: "unavailable", reason: `profiles: ${profileError?.message ?? "status 0"}` };
     }
+    return { kind: "ok", userId: user.id, role: profile?.role ?? null };
+  };
+
+  let outcome: AuthOutcome;
+  try {
+    const raced = await withDeadline(authStep(), MIDDLEWARE_AUTH_BUDGET_MS);
+    outcome =
+      raced === DEADLINE_EXCEEDED
+        ? { kind: "unavailable", reason: `deadline ${MIDDLEWARE_AUTH_BUDGET_MS}ms` }
+        : raced;
+  } catch (err) {
+    outcome = {
+      kind: "unavailable",
+      reason: err instanceof Error ? err.name : "unknown error",
+    };
   }
 
-  // Protect partner routes
-  if (pathname.startsWith("/partner")) {
-    if (!user) {
+  if (outcome.kind === "unavailable") {
+    console.error(`[middleware] Supabase unavailable on ${pathname} (${outcome.reason})`);
+    // Gated pages fail closed with a clear 503. Everything else (login page,
+    // account, auth callbacks) carries on: those pages do their own checks,
+    // and the login form talks to Supabase from the browser.
+    return gate ? unavailableResponse() : NextResponse.next({ request });
+  }
+
+  if (gate) {
+    if (!outcome.userId) {
       const url = request.nextUrl.clone();
       url.pathname = "/auth/login";
       url.searchParams.set("redirect", pathname);
       return NextResponse.redirect(url);
     }
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (profile?.role !== "partner" && profile?.role !== "admin") {
+    const allowed =
+      gate === "admin"
+        ? outcome.role === "admin"
+        : outcome.role === "partner" || outcome.role === "admin";
+    if (!allowed) {
       const url = request.nextUrl.clone();
       url.pathname = "/";
       return NextResponse.redirect(url);
