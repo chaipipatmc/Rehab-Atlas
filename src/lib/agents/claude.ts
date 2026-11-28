@@ -42,6 +42,14 @@ export async function analyzeWithClaude<T>(params: {
 
     const text = response.content.find((b) => b.type === "text")?.text ?? "";
 
+    if (response.stop_reason === "max_tokens") {
+      // The JSON is cut off; parsing would fail with a misleading SyntaxError.
+      console.error(
+        `Claude response truncated at max_tokens=${params.maxTokens || 750} (${params.agentType || "unknown"}/${params.operation || "analysis"})`
+      );
+      return null;
+    }
+
     // Extract JSON from response (handle markdown code blocks)
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return null;
@@ -108,6 +116,12 @@ export async function analyzeImageWithClaude<T>(params: {
     );
 
     const text = response.content.find((b) => b.type === "text")?.text ?? "";
+    if (response.stop_reason === "max_tokens") {
+      console.error(
+        `Claude vision response truncated at max_tokens=${params.maxTokens || 600} (${params.agentType || "unknown"}/${params.operation || "vision_analysis"})`
+      );
+      return null;
+    }
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return null;
 

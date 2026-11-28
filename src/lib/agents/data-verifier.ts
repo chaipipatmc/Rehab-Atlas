@@ -191,16 +191,19 @@ Return JSON:
     {
       "field": "name|address|city|state_province|country|phone|email|services|treatment_focus|conditions",
       "db_value": "...",
-      "site_value": "what the website actually says, or empty if not found",
+      "site_value": "what the website actually says (max 120 characters), or empty if not found",
       "match": "yes" | "partial" | "no" | "not_found",
       "confidence": 0.0-1.0,
-      "notes": "optional brief explanation"
+      "notes": "optional, max 15 words"
     }
   ],
   "overall_summary": "1-2 sentence summary of data quality vs website"
 }`,
     responseSchema: factCheckSchema,
-    maxTokens: 1500,
+    // 1500 cut the 10-field answer off mid-array (2026-11-28 02:30 UTC:
+    // "Expected ',' or ']' after array element ... position 1901"), so the
+    // whole fact-check was lost. Billing is per token used, not this cap.
+    maxTokens: 3000,
     agentType: "data_verifier",
     operation: "fact_check",
   });
