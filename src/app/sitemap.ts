@@ -4,6 +4,8 @@ import { countryToSlug, cityToSlug } from "@/lib/utils";
 import { isSitemapExcluded } from "@/lib/seo/sitemap-exclusions";
 import { CONDITIONS, CONDITION_SLUGS } from "@/lib/conditions";
 import { BASE_URL } from "@/lib/site";
+import { SupabaseUnavailableError, isUnavailableStatus } from "@/lib/supabase/timeout";
+import { allowBuildFallback } from "@/lib/supabase/build-fallback";
 
 // Shared condition definitions — same source the pages use, so we only emit
 // URLs that will actually render with ≥1 center.
@@ -41,6 +43,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
 
+  // Set when Supabase did not answer: a partial sitemap must not be cached
+  // as if it were complete (see the end of this function).
+  let unavailable = false;
+
   // Country landing pages — dynamic from published centers
   let countryPages: MetadataRoute.Sitemap = [
     {
@@ -53,10 +59,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const supabaseCountry = createAdminClient();
-    const { data: countryRows } = await supabaseCountry
+    const { data: countryRows, status: countryStatus } = await supabaseCountry
       .from("centers")
       .select("country")
       .eq("status", "published");
+    if (isUnavailableStatus(countryStatus)) unavailable = true;
 
     if (countryRows) {
       const uniqueCountries = [
@@ -94,10 +101,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const supabase = createAdminClient();
 
     // Fetch all published center slugs + city + treatment_focus for programmatic pages
-    const { data: centers } = await supabase
+    const { data: centers, status: centersStatus } = await supabase
       .from("centers")
       .select("slug, country, city, treatment_focus, is_featured, editorial_overall, rating, updated_at")
       .eq("status", "published");
+    if (isUnavailableStatus(centersStatus)) unavailable = true;
 
     if (centers) {
       centerPages = centers.map((center) => ({
@@ -200,11 +208,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
 
     // Fetch all published blog post slugs
-    const { data: posts } = await supabase
+    const { data: posts, status: postsStatus } = await supabase
       .from("pages")
       .select("slug, published_at, updated_at")
       .eq("page_type", "blog")
       .eq("status", "published");
+    if (isUnavailableStatus(postsStatus)) unavailable = true;
 
     if (posts) {
       blogPages = posts.map((post) => ({
@@ -220,6 +229,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch {
     // Supabase not configured — return static pages only
+  }
+
+  // Supabase down: at build, ship the static part for ~60s and regenerate on
+  // demand; at runtime throw so the last complete sitemap keeps being served.
+  if (unavailable && !(await allowBuildFallback("sitemap"))) {
+    throw new SupabaseUnavailableError("sitemap");
   }
 
   return [

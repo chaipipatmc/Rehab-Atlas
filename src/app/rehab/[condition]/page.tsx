@@ -3,7 +3,8 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { createPublicClient } from "@/lib/supabase/server";
-import { throwIfUnavailable } from "@/lib/supabase/timeout";
+import { isUnavailableStatus, throwIfUnavailable } from "@/lib/supabase/timeout";
+import { allowBuildFallback } from "@/lib/supabase/build-fallback";
 import { canOptimizeImage } from "@/lib/images";
 import { countryToSlug } from "@/lib/utils";
 import { CONDITIONS, CONDITION_SLUGS, type ConditionDef } from "@/lib/conditions";
@@ -97,7 +98,11 @@ export default async function ConditionPage({
     .overlaps("treatment_focus", data.filters)
     .order("is_featured", { ascending: false })
     .order("rating", { ascending: false, nullsFirst: false });
-  throwIfUnavailable(centersRes, "condition centers");
+  // notFound() above depends only on the static CONDITIONS map, so an empty
+  // build-time render cannot become a cached 404.
+  if (!(isUnavailableStatus(centersRes.status) && (await allowBuildFallback("condition centers")))) {
+    throwIfUnavailable(centersRes, "condition centers");
+  }
   const { data: centerRows } = centersRes;
 
   const centers = (centerRows || []) as (Center & { photos?: CenterPhoto[] })[];

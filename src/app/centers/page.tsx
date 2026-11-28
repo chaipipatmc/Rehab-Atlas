@@ -15,7 +15,7 @@ import type { Center } from "@/types/center";
 import type { Metadata } from "next";
 
 
-export const revalidate = 60;
+export const revalidate = 1800;
 // Supabase calls are bounded (8s each) — fail fast instead of the 300s default.
 export const maxDuration = 60;
 
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 
 const PAGE_SIZE = 12;
 
-// Facet options only change when centers are added/edited — cache for 5 min
+// Facet options only change when centers are added/edited — cache for 30 min
 // instead of re-scanning the whole published table on every request.
 const getFilterOptions = unstable_cache(
   async () => {
@@ -86,7 +86,7 @@ const getFilterOptions = unstable_cache(
     };
   },
   ["centers-filter-options"],
-  { revalidate: 300 }
+  { revalidate: 1800 }
 );
 
 interface PageProps {

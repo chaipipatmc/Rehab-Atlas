@@ -1,4 +1,5 @@
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { isUnavailableStatus } from "./timeout";
 
 /**
  * Upper bound for the whole auth step in middleware (session refresh +
@@ -32,7 +33,7 @@ export function isTransportFailure(
   error: unknown,
   status?: number
 ): boolean {
-  if (status === 0) return true;
+  if (isUnavailableStatus(status)) return true;
   return isAuthRetryableFetchError(error);
 }
 

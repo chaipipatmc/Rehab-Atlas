@@ -29,7 +29,7 @@ import type { AgentType } from "@/types/agent";
 // interval) and are handled via a long fallback threshold.
 const EXPECTED_INTERVAL_MIN: Partial<Record<AgentType, number>> = {
   outreach_orchestrator: 30,
-  outreach_response: 15,
+  outreach_response: 30,
   outreach_followup: 60 * 24, // daily
   content_creator: 60 * 24,
   content_scheduler: 60 * 24,

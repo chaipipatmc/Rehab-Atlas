@@ -65,9 +65,24 @@ export async function getAgentConfig(): Promise<Record<AgentType, boolean>> {
     "content_orchestrator", "system_orchestrator", "data_verifier",
   ];
   const config: Record<string, boolean> = {};
+  for (const agent of agents) config[agent] = DEFAULT_CONFIG[agent] || false;
 
-  for (const agent of agents) {
-    config[agent] = await isAgentEnabled(agent);
+  // One query for every toggle (was one query per agent, 17 round trips).
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from("site_settings")
+      .select("key, value")
+      .like("key", "agent_%_enabled");
+    for (const row of data || []) {
+      const m = String(row.key).match(/^agent_(.+)_enabled$/);
+      if (!m || !(m[1] in config)) continue;
+      if (row.value !== undefined && row.value !== null) {
+        config[m[1]] = row.value === "true" || row.value === true;
+      }
+    }
+  } catch {
+    // Table might not exist yet — defaults apply
   }
 
   return config as Record<AgentType, boolean>;

@@ -3,7 +3,8 @@ import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Shield, Users, Compass, ArrowRight, BookOpen, ClipboardList, Stethoscope, MailCheck, Lock } from "lucide-react";
 import { createPublicClient } from "@/lib/supabase/server";
-import { SupabaseUnavailableError } from "@/lib/supabase/timeout";
+import { SupabaseUnavailableError, isUnavailableStatus } from "@/lib/supabase/timeout";
+import { allowBuildFallback } from "@/lib/supabase/build-fallback";
 import { FeaturedCarousel } from "@/components/centers/featured-carousel";
 import { HeroSearch } from "@/components/centers/hero-search";
 import { OrganizationJsonLd } from "@/components/shared/json-ld";
@@ -62,7 +63,7 @@ export default async function HomePage() {
       .eq("status", "published")
       .limit(20);
     const { data } = featuredRes;
-    if (featuredRes.status === 0) unavailable = true;
+    if (isUnavailableStatus(featuredRes.status)) unavailable = true;
     if (data) featuredCenters = (data as typeof featuredCenters).filter(c => c.photos && c.photos.length > 0);
 
     const { count: totalPublished } = await supabase
@@ -91,12 +92,14 @@ export default async function HomePage() {
       .eq("status", "published")
       .order("published_at", { ascending: false })
       .limit(6);
-    if (articlesRes.status === 0) unavailable = true;
+    if (isUnavailableStatus(articlesRes.status)) unavailable = true;
     if (articlesRes.data) latestArticles = articlesRes.data as typeof latestArticles;
   } catch {
     // Supabase not configured yet
   }
-  if (unavailable) throw new SupabaseUnavailableError("home");
+  if (unavailable && !(await allowBuildFallback("home"))) {
+    throw new SupabaseUnavailableError("home");
+  }
   return (
     <>
       <OrganizationJsonLd />

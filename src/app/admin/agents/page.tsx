@@ -85,7 +85,7 @@ const AGENT_INFO: Record<string, { label: string; description: string; icon: typ
   content_planner: { label: "Planner", description: "Plans monthly editorial calendar with 2-3 topics per weekday.", icon: CalendarClock, color: "text-violet-600" },
   content_auto_approve: { label: "Auto-Approve", description: "Automatically approves draft articles that pass quality checks (word count, images, SEO, tags). When OFF, you review manually.", icon: CheckCircle, color: "text-emerald-600" },
   content_orchestrator: { label: "Content Orchestrator", description: "Domain supervisor for the content pillar. Detects stalls (no calendar for next month, pool below target, nothing published today) and triggers the right leaf agent. Runs every 30 min.", icon: Target, color: "text-violet-600" },
-  system_orchestrator: { label: "System Orchestrator", description: "Top-level health watcher. Compares each agent's last run to its expected interval and surfaces stale agents on the dashboard. Read-only — does not coordinate work between agents (each pillar still has its own orchestrator). Runs every 10 min.", icon: Activity, color: "text-primary" },
+  system_orchestrator: { label: "System Orchestrator", description: "Top-level health watcher. Compares each agent's last run to its expected interval and surfaces stale agents on the dashboard. Read-only — does not coordinate work between agents (each pillar still has its own orchestrator). Runs every 30 min.", icon: Activity, color: "text-primary" },
 };
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof CheckCircle }> = {
@@ -367,7 +367,7 @@ export default function AdminAgentsPage() {
     stats.outreach_orchestrator = { pending: 0, recent: 0, detail: `Pipeline: ${pStages.new || 0} new, ${pStages.researching || 0} researching, ${pStages.outreach_sent || 0} sent, ${pStages.responded || 0} responded, ${pStages.active || 0} active` };
     stats.outreach_research = { pending: pending.outreach_research || 0, recent: recent.outreach_research || 0, detail: `${pending.outreach_research || 0} drafts awaiting approval, ${pStages.researching || 0} centers being researched` };
     stats.outreach_followup = { pending: 0, recent: 0, detail: `${pStages.outreach_sent || 0} centers awaiting response (Day 3/7/14 follow-ups)` };
-    stats.outreach_response = { pending: pending.outreach_response || 0, recent: recent.outreach_response || 0, detail: `Checks Gmail every 15 min. ${pending.outreach_response || 0} replies need review` };
+    stats.outreach_response = { pending: pending.outreach_response || 0, recent: recent.outreach_response || 0, detail: `Checks Gmail every 30 min. ${pending.outreach_response || 0} replies need review` };
     stats.outreach_agreement = { pending: pending.outreach_agreement || 0, recent: recent.outreach_agreement || 0, detail: `${pStages.terms_agreed || 0} centers ready for agreement` };
     stats.outreach_activation = { pending: 0, recent: 0, detail: `${pStages.active || 0} active partners onboarded` };
 
@@ -386,7 +386,7 @@ export default function AdminAgentsPage() {
     stats.system_orchestrator = {
       pending: 0,
       recent: recent.system_orchestrator || 0,
-      detail: `Health watcher across all agents. Snapshot updated every 10 min.`,
+      detail: `Health watcher across all agents. Snapshot updated every 30 min.`,
     };
 
     setAgentStats(stats);

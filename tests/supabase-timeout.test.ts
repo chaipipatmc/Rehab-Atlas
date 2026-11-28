@@ -81,7 +81,8 @@ describe("effectiveTimeoutMs", () => {
     expect(effectiveTimeoutMs(8_000, undefined)).toBe(8_000);
     expect(effectiveTimeoutMs(8_000, "phase-production-server")).toBe(8_000);
   });
-  it("uses a generous floor during next build", () => {
-    expect(effectiveTimeoutMs(8_000, "phase-production-build")).toBe(90_000);
+  it("uses a generous floor during next build, below Next's 60s page limit", () => {
+    expect(effectiveTimeoutMs(8_000, "phase-production-build")).toBe(40_000);
+    expect(effectiveTimeoutMs(8_000, "phase-production-build")).toBeLessThan(60_000);
   });
 });

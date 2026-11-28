@@ -14,7 +14,7 @@
     },
     {
       "path": "/api/agents/outreach/response",
-      "schedule": "*/15 * * * *"
+      "schedule": "*/30 * * * *"
     },
     {
       "path": "/api/agents/outreach/orchestrator?action=digest",
@@ -42,7 +42,7 @@
     },
     {
       "path": "/api/agents/system-orchestrator",
-      "schedule": "*/10 * * * *"
+      "schedule": "*/30 * * * *"
     },
     {
       "path": "/api/agents/data-verifier",

@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createPublicClient } from "@/lib/supabase/server";
-import { SUPABASE_TIMEOUT_MS, throwIfUnavailable } from "@/lib/supabase/timeout";
+import { SUPABASE_TIMEOUT_MS, isUnavailableStatus, throwIfUnavailable } from "@/lib/supabase/timeout";
+import { allowBuildFallback } from "@/lib/supabase/build-fallback";
 import { countryToSlug } from "@/lib/utils";
 import { BASE_URL } from "@/lib/site";
 import { BreadcrumbJsonLd } from "@/components/shared/json-ld";
@@ -57,8 +58,13 @@ export default async function RehabDestinationsPage() {
       .eq("status", "published");
     centerData = data;
   }
-  // Timeout: keep the cached directory instead of caching an empty one.
-  throwIfUnavailable(centersRes, "destinations");
+  // Timeout: keep the cached directory instead of caching an empty one
+  // (during `next build` render it empty for ~60s rather than fail the deploy).
+  if (centersRes && isUnavailableStatus(centersRes.status) && (await allowBuildFallback("destinations"))) {
+    centerData = [];
+  } else {
+    throwIfUnavailable(centersRes, "destinations");
+  }
 
   const publishedByName: Record<string, number> = {};
   const draftOnlyNames = new Set<string>();
