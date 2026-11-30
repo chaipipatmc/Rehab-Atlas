@@ -36,6 +36,7 @@ const EXPECTED_INTERVAL_MIN: Partial<Record<AgentType, number>> = {
   content_planner: 60 * 24 * 30, // monthly
   follow_up: 60 * 24,
   content_orchestrator: 30,
+  data_verifier: 60 * 24, // daily cron; logs no_centers_due when idle
 };
 
 // Webhook-driven agents — flagged stale only after this many days of silence.

@@ -519,6 +519,18 @@ export async function runDataVerifier(options?: { centerIds?: string[]; force?: 
     ? options.centerIds
     : await pickCentersToVerify(batchSize, recheckDays);
 
+  // Heartbeat: once every published center was checked within recheck_days
+  // (32 centers / 5 per night = all done by 2026-11-28), the nightly run found
+  // nothing to do and wrote nothing, which looked exactly like a cron that
+  // never fired. Record the empty run so agent_log shows it ran.
+  if (centerIds.length === 0) {
+    await logAgentAction({
+      agent_type: "data_verifier",
+      action: "no_centers_due",
+      details: { batch_size: batchSize, recheck_days: recheckDays },
+    });
+  }
+
   const results: DataVerifierResult[] = [];
   let flagged = 0;
 
