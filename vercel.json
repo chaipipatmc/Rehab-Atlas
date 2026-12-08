@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/agents/outreach/orchestrator",
-      "schedule": "*/30 * * * *"
+      "schedule": "0,30 0-15,22-23 * * *"
     },
     {
       "path": "/api/agents/outreach/followup",
@@ -14,7 +14,7 @@
     },
     {
       "path": "/api/agents/outreach/response",
-      "schedule": "*/30 * * * *"
+      "schedule": "0,30 0-15,22-23 * * *"
     },
     {
       "path": "/api/agents/outreach/orchestrator?action=digest",
@@ -38,11 +38,11 @@
     },
     {
       "path": "/api/agents/content-orchestrator",
-      "schedule": "*/30 * * * *"
+      "schedule": "0,30 0-15,22-23 * * *"
     },
     {
       "path": "/api/agents/system-orchestrator",
-      "schedule": "*/30 * * * *"
+      "schedule": "0,30 0-15,22-23 * * *"
     },
     {
       "path": "/api/agents/data-verifier",

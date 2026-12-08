@@ -6,6 +6,12 @@ import { sendAdminNotification } from "@/lib/email/send";
 import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { validateOrigin } from "@/lib/csrf";
 import { sessionIdFromCookie } from "@/lib/assessment-session";
+import { SUPABASE_TIMEOUT_MS } from "@/lib/supabase/timeout";
+import {
+  isUnavailableError,
+  isUnavailableResult,
+  serviceUnavailableResponse,
+} from "@/lib/supabase/unavailable-response";
 
 export async function POST(request: Request) {
   // CSRF check
@@ -34,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     const data = parsed.data;
-    const supabase = createAdminClient();
+    const supabase = createAdminClient({ timeoutMs: SUPABASE_TIMEOUT_MS.publicSubmit });
 
     // Link the lead to the visitor's assessment only via a correctly signed
     // session cookie. The cookie holds "<id>.<sig>" while assessments store
@@ -48,18 +54,20 @@ export async function POST(request: Request) {
     let assessmentId: string | null = null;
 
     if (sessionId) {
-      const { data: assessment } = await supabase
+      const assessmentRes = await supabase
         .from("assessments")
         .select("id")
         .eq("session_id", sessionId)
         .order("created_at", { ascending: false })
         .limit(1)
         .single();
-      assessmentId = assessment?.id || null;
+      // The insert below would hit the same dead backend; answer now.
+      if (isUnavailableResult(assessmentRes)) return serviceUnavailableResponse();
+      assessmentId = assessmentRes.data?.id || null;
     }
 
     // Insert lead using service role (bypasses RLS)
-    const { error: insertError } = await supabase.from("leads").insert({
+    const insertRes = await supabase.from("leads").insert({
       name: data.name,
       email: data.email,
       phone: data.phone || null,
@@ -77,6 +85,8 @@ export async function POST(request: Request) {
       source_page: request.headers.get("referer") || null,
       status: "new",
     });
+    if (isUnavailableResult(insertRes)) return serviceUnavailableResponse();
+    const { error: insertError } = insertRes;
 
     if (insertError) {
       console.error("Failed to insert lead:", insertError);
@@ -97,6 +107,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Lead submission error:", error);
+    if (isUnavailableError(error)) return serviceUnavailableResponse();
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

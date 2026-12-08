@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { ArrowLeft, ArrowRight, User, Users, AlertCircle, Mail, Phone, Lock } from "lucide-react";
 import { toast } from "sonner";
 import type { AssessmentAnswers } from "@/types/assessment";
+import { SUBMIT_UNAVAILABLE_MESSAGE, classifySubmit } from "@/lib/submit-fallback";
 
 const STEP_LABELS = ["Personal Context", "Primary Concern", "Severity", "Preferences", "Urgency", "Your Matches"];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -75,6 +76,11 @@ export default function AssessmentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLastStep]);
 
+  // Backend down on the last submit: answers are still in localStorage
+  // (useAssessment only clears them on success), so show a lasting notice
+  // with a retry instead of a toast that disappears.
+  const [submitUnavailable, setSubmitUnavailable] = useState(false);
+
   async function handleSubmit() {
     setIsSubmitting(true);
     const _source = readTrafficSource();
@@ -84,6 +90,12 @@ export default function AssessmentPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...answers, ...(_source ? { _source } : {}) }),
       });
+      if (classifySubmit(res.status) === "unavailable") {
+        setSubmitUnavailable(true);
+        toast.error(SUBMIT_UNAVAILABLE_MESSAGE);
+        setIsSubmitting(false);
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         // Show validation errors
@@ -101,7 +113,9 @@ export default function AssessmentPage() {
         router.push(`/assessment/results?id=${data.assessment_id}`);
       }
     } catch {
-      toast.error("Something went wrong. Please try again.");
+      // Request never reached the server (offline / connection reset).
+      setSubmitUnavailable(true);
+      toast.error(SUBMIT_UNAVAILABLE_MESSAGE);
       setIsSubmitting(false);
     }
   }
@@ -585,6 +599,15 @@ export default function AssessmentPage() {
                 <li>&middot; Centers are never contacted without your explicit consent.</li>
                 <li>&middot; You stay in control at every step.</li>
               </ul>
+            </div>
+          )}
+
+          {isLastStep && submitUnavailable && (
+            <div className="mt-6 bg-amber-50 rounded-xl p-4" role="status">
+              <p className="text-sm text-foreground">{SUBMIT_UNAVAILABLE_MESSAGE}</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Your answers are stored only in this browser. Press &ldquo;Show My Matches&rdquo; again to retry.
+              </p>
             </div>
           )}
 

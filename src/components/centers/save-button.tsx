@@ -1,18 +1,44 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Heart } from "lucide-react";
 
 interface SaveButtonProps {
   centerId: string;
-  initialSaved: boolean;
+  initialSaved?: boolean;
 }
 
-export function SaveButton({ centerId, initialSaved }: SaveButtonProps) {
+/** Supabase auth cookies are named "sb-<project>-auth-token[.N]". */
+function hasSupabaseSession(): boolean {
+  try {
+    return document.cookie.split(";").some((c) => /^\s*sb-[^=]*-auth-token/.test(c));
+  } catch {
+    return false;
+  }
+}
+
+export function SaveButton({ centerId, initialSaved = false }: SaveButtonProps) {
   const [saved, setSaved] = useState(initialSaved);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+
+  // The profile page is a cached, cookieless render, so the signed-in
+  // visitor's saved state is looked up here. Anonymous visitors (no auth
+  // cookie) make no request.
+  useEffect(() => {
+    if (!hasSupabaseSession()) return;
+    let cancelled = false;
+    fetch("/api/saved-centers")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { center_ids?: string[] } | null) => {
+        if (!cancelled && data?.center_ids?.includes(centerId)) setSaved(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [centerId]);
 
   async function handleToggle() {
     startTransition(async () => {

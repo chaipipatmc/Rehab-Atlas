@@ -57,6 +57,11 @@ export function resolveEntryReferrer(
 export const TRACKED_EVENTS = [
   "cta_assessment_click",
   "assessment_step1_start",
+  // Opened /assessment (once per browser session) — denominator for step 1.
+  "assessment_start",
+  // Pressed "submit" on the inquiry form (before the request; also counts
+  // attempts that failed). Needs migration 032 (site_events CHECK).
+  "inquiry_submit_attempt",
 ] as const;
 export type TrackedEvent = (typeof TRACKED_EVENTS)[number];
 

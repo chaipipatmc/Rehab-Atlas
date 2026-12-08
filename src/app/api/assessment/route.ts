@@ -10,6 +10,12 @@ import { signAssessmentSession, verifyAssessmentSession } from "@/lib/assessment
 import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { validateOrigin } from "@/lib/csrf";
 import { sendAssessmentConfirmation, sendAssessmentAdminNotification } from "@/lib/email/send";
+import { SUPABASE_TIMEOUT_MS } from "@/lib/supabase/timeout";
+import {
+  isUnavailableError,
+  isUnavailableResult,
+  serviceUnavailableResponse,
+} from "@/lib/supabase/unavailable-response";
 
 export async function POST(request: Request) {
   // CSRF check
@@ -38,13 +44,17 @@ export async function POST(request: Request) {
     }
 
     const answers = parsed.data;
-    const supabase = createAdminClient();
+    const supabase = createAdminClient({ timeoutMs: SUPABASE_TIMEOUT_MS.publicSubmit });
 
     // Fetch all published centers
-    const { data: centers, error: centersError } = await supabase
+    const centersRes = await supabase
       .from("centers")
       .select("*")
       .eq("status", "published");
+    // DB unreachable: say so (503) so the client keeps the answers and offers
+    // a retry, instead of the generic "No centers available" 500.
+    if (isUnavailableResult(centersRes)) return serviceUnavailableResponse();
+    const { data: centers, error: centersError } = centersRes;
 
     if (centersError || !centers || centers.length === 0) {
       return NextResponse.json(
@@ -115,7 +125,7 @@ export async function POST(request: Request) {
 
     // Save to database — store contact fields as dedicated columns
     // (still kept inside answers JSON for full audit trail)
-    const { data: assessment, error: insertError } = await supabase
+    const insertRes = await supabase
       .from("assessments")
       .insert({
         session_id: sessionId,
@@ -131,6 +141,8 @@ export async function POST(request: Request) {
       })
       .select("id")
       .single();
+    if (isUnavailableResult(insertRes)) return serviceUnavailableResponse();
+    const { data: assessment, error: insertError } = insertRes;
 
     if (insertError) {
       console.error("Failed to save assessment:", insertError);
@@ -207,6 +219,7 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error("Assessment error:", error);
+    if (isUnavailableError(error)) return serviceUnavailableResponse();
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

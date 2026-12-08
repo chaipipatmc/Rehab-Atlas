@@ -1201,7 +1201,7 @@ export default function PartnerEditPage() {
                   asChild
                   className="rounded-full ghost-border border-0 h-11"
                 >
-                  <Link href={`/centers/${center.slug}?preview=1`} target="_blank">
+                  <Link href={`/centers/${center.slug}/preview`} target="_blank">
                     <ExternalLink className="mr-2 h-4 w-4" />
                     Preview
                   </Link>

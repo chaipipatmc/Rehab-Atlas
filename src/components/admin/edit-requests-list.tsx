@@ -280,7 +280,7 @@ function RequestRow({
           <div className="flex items-center gap-3 mb-4 text-[11px]">
             {centerSlug && (
               <Link
-                href={`/centers/${centerSlug}?preview=1`}
+                href={`/centers/${centerSlug}/preview`}
                 target="_blank"
                 className="text-primary hover:underline flex items-center gap-1"
               >

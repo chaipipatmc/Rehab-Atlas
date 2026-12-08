@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,34 @@ import {
 } from "@/components/ui/select";
 import { WHO_FOR_OPTIONS, AGE_RANGE_OPTIONS, URGENCY_OPTIONS, BUDGET_OPTIONS } from "@/lib/constants";
 import { ArrowRight, Sparkles } from "lucide-react";
+import { trackEvent } from "@/lib/track-event";
+import {
+  INQUIRY_DRAFT_KEY,
+  SUBMIT_UNAVAILABLE_MESSAGE,
+  browserStorage,
+  classifySubmit,
+  clearDraft,
+  notifyDraftChange,
+  parseDraft,
+  saveDraft,
+  subscribeDraftChanges,
+} from "@/lib/submit-fallback";
+
+/** Body sent to /api/leads (also what is kept on-device if sending fails). */
+interface InquiryPayload {
+  name: string;
+  email: string;
+  phone?: string;
+  country?: string;
+  who_for?: string;
+  age_range?: string;
+  concern: string;
+  urgency?: string;
+  preferred_center_id?: string;
+  budget?: string;
+  consent: boolean;
+  request_call: boolean;
+}
 
 export interface InquiryPrefill {
   name?: string;
@@ -40,15 +68,85 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // An inquiry that could not be sent earlier (backend down), kept only in
+  // this browser so the visitor can send it again without retyping. Read via
+  // useSyncExternalStore: null on the server, the stored string on the client.
+  const draftRaw = useSyncExternalStore(
+    subscribeDraftChanges,
+    () => browserStorage()?.getItem(INQUIRY_DRAFT_KEY) ?? null,
+    () => null
+  );
+  const draft = useMemo(() => {
+    const saved = parseDraft<InquiryPayload>(draftRaw);
+    // Only offer it on the form it came from (same center, or the generic form).
+    if (!saved || (saved.payload.preferred_center_id || "") !== (centerId || "")) return null;
+    return saved.payload;
+  }, [draftRaw, centerId]);
+  // Remount the form when a draft appears/disappears so defaultValues apply.
+  const formKey = draft ? "draft" : "fresh";
   const hasPrefill = Boolean(prefill?.email || prefill?.concern);
+
+  const fields = draft
+    ? {
+        name: draft.name,
+        email: draft.email,
+        phone: draft.phone,
+        who_for: draft.who_for,
+        age_range: draft.age_range,
+        urgency: draft.urgency,
+        budget: draft.budget,
+        concern: draft.concern,
+        country: draft.country,
+      }
+    : { ...prefill, country: undefined as string | undefined };
+
+  async function send(data: InquiryPayload) {
+    setLoading(true);
+    setError("");
+    trackEvent("inquiry_submit_attempt");
+
+    let status: number | null = null;
+    let body: { error?: string } = {};
+    try {
+      const res = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      status = res.status;
+      body = await res.json().catch(() => ({}));
+    } catch {
+      status = null; // never reached the server (offline / connection reset)
+    }
+
+    const outcome = classifySubmit(status);
+    if (outcome === "ok") {
+      clearDraft(browserStorage(), INQUIRY_DRAFT_KEY);
+      notifyDraftChange();
+      router.push("/inquiry/success");
+      return;
+    }
+    if (outcome === "unavailable") {
+      saveDraft(browserStorage(), INQUIRY_DRAFT_KEY, data);
+      notifyDraftChange();
+      setError(SUBMIT_UNAVAILABLE_MESSAGE);
+    } else {
+      setError(body.error || "Failed to submit inquiry");
+    }
+    setLoading(false);
+  }
+
+  function discardDraft() {
+    clearDraft(browserStorage(), INQUIRY_DRAFT_KEY);
+    notifyDraftChange();
+    setError("");
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
-    setError("");
 
     const formData = new FormData(e.currentTarget);
-    const data = {
+    const data: InquiryPayload = {
       name: formData.get("name") as string,
       email: formData.get("email") as string,
       phone: (formData.get("phone") as string) || undefined,
@@ -63,30 +161,42 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
       request_call: formData.get("request_call") === "on",
     };
 
-    try {
-      const res = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        setError(err.error || "Failed to submit inquiry");
-        setLoading(false);
-        return;
-      }
-
-      router.push("/inquiry/success");
-    } catch {
-      setError("An error occurred. Please try again.");
-      setLoading(false);
-    }
+    await send(data);
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      {hasPrefill && (
+    <form key={formKey} onSubmit={handleSubmit} className="space-y-6">
+      {draft && (
+        <div className="bg-amber-50 rounded-xl p-4 space-y-3" role="status">
+          <p className="text-sm text-foreground">
+            Your inquiry has not been sent yet. We kept your answers on this
+            device only, so you can send them again without retyping.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={loading}
+              onClick={() => send(draft)}
+              className="rounded-full gradient-primary text-white"
+            >
+              {loading ? "Sending..." : "Send saved inquiry"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              onClick={discardDraft}
+              className="rounded-full"
+            >
+              Discard
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {hasPrefill && !draft && (
         <div className="bg-primary/5 rounded-xl p-4 flex gap-3">
           <Sparkles className="h-4 w-4 text-primary flex-shrink-0 mt-0.5" />
           <div>
@@ -116,7 +226,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
             id="name"
             name="name"
             required
-            defaultValue={prefill?.name || ""}
+            defaultValue={fields.name || ""}
             autoComplete="name"
             placeholder="A first name or alias is fine"
             className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border"
@@ -129,7 +239,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
             name="email"
             type="email"
             required
-            defaultValue={prefill?.email || ""}
+            defaultValue={fields.email || ""}
             autoComplete="email"
             className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border"
           />
@@ -142,7 +252,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
           <Input
             id="phone"
             name="phone"
-            defaultValue={prefill?.phone || ""}
+            defaultValue={fields.phone || ""}
             autoComplete="tel"
             className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border"
           />
@@ -152,6 +262,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
           <Input
             id="country"
             name="country"
+            defaultValue={fields.country || ""}
             autoComplete="country-name"
             className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border"
           />
@@ -162,7 +273,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">Who needs help?</Label>
-          <Select name="who_for" defaultValue={prefill?.who_for || undefined}>
+          <Select name="who_for" defaultValue={fields.who_for || undefined}>
             <SelectTrigger className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border">
               <SelectValue placeholder="Select..." />
             </SelectTrigger>
@@ -175,7 +286,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
         </div>
         <div>
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">Age Range</Label>
-          <Select name="age_range" defaultValue={prefill?.age_range || undefined}>
+          <Select name="age_range" defaultValue={fields.age_range || undefined}>
             <SelectTrigger className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border">
               <SelectValue placeholder="Select..." />
             </SelectTrigger>
@@ -195,7 +306,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
           name="concern"
           required
           minLength={10}
-          defaultValue={prefill?.concern || ""}
+          defaultValue={fields.concern || ""}
           placeholder="Describe the situation in your own words — what's happening, who it's for, and anything specific you'd like us to know..."
           className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border min-h-[120px]"
           rows={5}
@@ -208,7 +319,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">Urgency</Label>
-          <Select name="urgency" defaultValue={prefill?.urgency || undefined}>
+          <Select name="urgency" defaultValue={fields.urgency || undefined}>
             <SelectTrigger className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border">
               <SelectValue placeholder="Select urgency..." />
             </SelectTrigger>
@@ -221,7 +332,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
         </div>
         <div>
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">Monthly Budget Range</Label>
-          <Select name="budget" defaultValue={prefill?.budget || undefined}>
+          <Select name="budget" defaultValue={fields.budget || undefined}>
             <SelectTrigger className="mt-2 bg-surface-container-low border-0 rounded-xl ghost-border">
               <SelectValue placeholder="Select range..." />
             </SelectTrigger>

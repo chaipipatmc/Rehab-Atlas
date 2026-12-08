@@ -93,91 +93,140 @@ interface PageProps {
   searchParams: Promise<Record<string, string | undefined>>;
 }
 
+// Filter keys the directory understands. Anything else in the URL is ignored
+// so it cannot fan out the cache key.
+const FILTER_KEYS = [
+  "search",
+  "country",
+  "treatment_focus",
+  "condition",
+  "setting_type",
+  "insurance",
+  "who_we_treat",
+  "treatment_methods",
+  "languages",
+  "amenities",
+  "approaches",
+  "activities",
+  "accommodations",
+  "has_detox",
+  "sort",
+] as const;
+type CenterListFilters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
+
+function normalizeFilters(params: Record<string, string | undefined>): CenterListFilters {
+  const out: CenterListFilters = {};
+  for (const key of FILTER_KEYS) {
+    const value = params[key];
+    if (typeof value === "string" && value.trim()) out[key] = value.trim().slice(0, 100);
+  }
+  return out;
+}
+
+// The directory list is cached per (filters, page) like /blog, so during a
+// Supabase outage visitors get the last good list instead of an error page
+// (2026-12-08: /centers showed only "Something went wrong" while the REST API
+// was down). throwIfUnavailable makes a failed refresh keep the old entry
+// instead of caching an empty list.
+const getCentersPage = unstable_cache(
+  async (
+    f: CenterListFilters,
+    currentPage: number
+  ): Promise<{ centers: Center[]; count: number }> => {
+    const supabase = createPublicClient();
+    const offset = (currentPage - 1) * PAGE_SIZE;
+
+    // Build query
+    let query = supabase
+      .from("centers")
+      .select("*, photos:center_photos(id, url, alt_text, sort_order, is_primary)", { count: "exact" })
+      .eq("status", "published");
+
+    // Apply filters
+    if (f.search) {
+      query = query.ilike("name", `%${f.search}%`);
+    }
+    if (f.country) {
+      query = query.eq("country", f.country);
+    }
+    if (f.treatment_focus) {
+      query = query.contains("treatment_focus", [f.treatment_focus]);
+    }
+    if (f.condition) {
+      query = query.contains("conditions", [f.condition]);
+    }
+    if (f.setting_type) {
+      query = query.eq("setting_type", f.setting_type);
+    }
+    if (f.insurance) {
+      query = query.contains("insurance", [f.insurance]);
+    }
+    if (f.who_we_treat) {
+      query = query.contains("who_we_treat", [f.who_we_treat]);
+    }
+    if (f.treatment_methods) {
+      query = query.contains("treatment_methods", [f.treatment_methods]);
+    }
+    if (f.languages) {
+      query = query.contains("languages", [f.languages]);
+    }
+    if (f.amenities) {
+      query = query.contains("amenities", [f.amenities]);
+    }
+    if (f.approaches) {
+      query = query.contains("approaches", [f.approaches]);
+    }
+    if (f.activities) {
+      query = query.contains("activities", [f.activities]);
+    }
+    if (f.accommodations) {
+      query = query.contains("accommodations", [f.accommodations]);
+    }
+    if (f.has_detox === "true") {
+      query = query.eq("has_detox", true);
+    }
+
+    // Apply sorting
+    switch (f.sort) {
+      case "featured":
+        query = query.order("is_featured", { ascending: false }).order("name");
+        break;
+      case "price_asc":
+        query = query.order("price_min", { ascending: true, nullsFirst: false });
+        break;
+      case "price_desc":
+        query = query.order("price_max", { ascending: false, nullsFirst: false });
+        break;
+      case "rating":
+        query = query.order("editorial_overall", {
+          ascending: false,
+          nullsFirst: false,
+        });
+        break;
+      default:
+        query = query
+          .order("is_featured", { ascending: false })
+          .order("trusted_partner", { ascending: false })
+          .order("editorial_overall", { ascending: false, nullsFirst: false });
+    }
+
+    // Paginate
+    query = query.range(offset, offset + PAGE_SIZE - 1);
+    const centersRes = await query;
+    throwIfUnavailable(centersRes, "centers list");
+    return {
+      centers: (centersRes.data ?? []) as unknown as Center[],
+      count: centersRes.count ?? 0,
+    };
+  },
+  ["centers-list-v1"],
+  { revalidate: 1800, tags: ["centers"] }
+);
+
 export default async function CentersPage({ searchParams }: PageProps) {
   const params = await searchParams;
-  const supabase = createPublicClient();
-  const currentPage = Number(params.page) || 1;
-  const offset = (currentPage - 1) * PAGE_SIZE;
-
-  // Build query
-  let query = supabase
-    .from("centers")
-    .select("*, photos:center_photos(id, url, alt_text, sort_order, is_primary)", { count: "exact" })
-    .eq("status", "published");
-
-  // Apply filters
-  if (params.search) {
-    query = query.ilike("name", `%${params.search}%`);
-  }
-  if (params.country) {
-    query = query.eq("country", params.country);
-  }
-  if (params.treatment_focus) {
-    query = query.contains("treatment_focus", [params.treatment_focus]);
-  }
-  if (params.condition) {
-    query = query.contains("conditions", [params.condition]);
-  }
-  if (params.setting_type) {
-    query = query.eq("setting_type", params.setting_type);
-  }
-  if (params.insurance) {
-    query = query.contains("insurance", [params.insurance]);
-  }
-  if (params.who_we_treat) {
-    query = query.contains("who_we_treat", [params.who_we_treat]);
-  }
-  if (params.treatment_methods) {
-    query = query.contains("treatment_methods", [params.treatment_methods]);
-  }
-  if (params.languages) {
-    query = query.contains("languages", [params.languages]);
-  }
-  if (params.amenities) {
-    query = query.contains("amenities", [params.amenities]);
-  }
-  if (params.approaches) {
-    query = query.contains("approaches", [params.approaches]);
-  }
-  if (params.activities) {
-    query = query.contains("activities", [params.activities]);
-  }
-  if (params.accommodations) {
-    query = query.contains("accommodations", [params.accommodations]);
-  }
-  if (params.has_detox === "true") {
-    query = query.eq("has_detox", true);
-  }
-
-  // Apply sorting
-  switch (params.sort) {
-    case "featured":
-      query = query.order("is_featured", { ascending: false }).order("name");
-      break;
-    case "price_asc":
-      query = query.order("price_min", { ascending: true, nullsFirst: false });
-      break;
-    case "price_desc":
-      query = query.order("price_max", { ascending: false, nullsFirst: false });
-      break;
-    case "rating":
-      query = query.order("editorial_overall", {
-        ascending: false,
-        nullsFirst: false,
-      });
-      break;
-    default:
-      query = query
-        .order("is_featured", { ascending: false })
-        .order("trusted_partner", { ascending: false })
-        .order("editorial_overall", { ascending: false, nullsFirst: false });
-  }
-
-  // Paginate
-  query = query.range(offset, offset + PAGE_SIZE - 1);
-  const centersRes = await query;
-  throwIfUnavailable(centersRes, "centers list");
-  const { data: centers, count } = centersRes;
+  const currentPage = Math.max(1, Math.floor(Number(params.page) || 1));
+  const { centers, count } = await getCentersPage(normalizeFilters(params), currentPage);
   const totalPages = Math.ceil((count || 0) / PAGE_SIZE);
 
   // Distinct filter values — cached (5 min) rather than re-scanned per request

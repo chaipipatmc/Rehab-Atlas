@@ -12,6 +12,8 @@ const TOTAL_STEPS = 6;
 // localStorage with a 24h expiry and clear it on successful submission.
 const STORAGE_KEY = "ra_assessment_progress_v1";
 const STORAGE_TTL_MS = 24 * 60 * 60 * 1000;
+// sessionStorage flag so "assessment_start" counts one open per browser session.
+const START_SENT_KEY = "ra_assessment_start_sent";
 
 interface StoredProgress {
   step: number;
@@ -68,6 +70,17 @@ export function useAssessment() {
   // Fire "assessment_step1_start" once, on the first answer of a fresh
   // (non-resumed) assessment. Count only — no answer values are sent.
   const startTracked = useRef(false);
+
+  // Count the open once per browser session (aggregate count, no answers).
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(START_SENT_KEY)) return;
+      window.sessionStorage.setItem(START_SENT_KEY, "1");
+    } catch {
+      // storage blocked — still count, at worst twice
+    }
+    trackEvent("assessment_start");
+  }, []);
 
   // Restore saved progress once on mount (client only, avoids SSR mismatch)
   useEffect(() => {

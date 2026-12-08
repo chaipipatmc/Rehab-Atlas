@@ -23,6 +23,7 @@ import {
 } from "./config";
 import { logAgentAction } from "./base";
 import type { AgentType } from "@/types/agent";
+import { activeMinutesBetween } from "@/lib/agents/cron-schedule";
 
 // Expected cadence per cron agent, in minutes. Must stay in sync with
 // vercel.json. Webhook-driven agents are intentionally absent (no expected
@@ -38,6 +39,14 @@ const EXPECTED_INTERVAL_MIN: Partial<Record<AgentType, number>> = {
   content_orchestrator: 30,
   data_verifier: 60 * 24, // daily cron; logs no_centers_due when idle
 };
+
+// 30-minute agents that vercel.json pauses 16:00–22:00 UTC (cron-schedule.ts):
+// their age skips the planned pause so 22:00 runs are not reported stale.
+const NIGHT_PAUSED_AGENTS: ReadonlySet<AgentType> = new Set<AgentType>([
+  "outreach_orchestrator",
+  "outreach_response",
+  "content_orchestrator",
+]);
 
 // Webhook-driven agents — flagged stale only after this many days of silence.
 const WEBHOOK_FALLBACK_DAYS = 14;
@@ -133,7 +142,9 @@ export async function runSystemOrchestrator(): Promise<SystemOrchestratorResult>
     const lastRunAt = lastSeen.get(agent) ?? null;
     const expectedIntervalMin = EXPECTED_INTERVAL_MIN[agent] ?? null;
     const ageMinutes = lastRunAt
-      ? Math.round((now - new Date(lastRunAt).getTime()) / 60_000)
+      ? NIGHT_PAUSED_AGENTS.has(agent)
+        ? activeMinutesBetween(new Date(lastRunAt).getTime(), now)
+        : Math.round((now - new Date(lastRunAt).getTime()) / 60_000)
       : null;
 
     let health: AgentHealth;

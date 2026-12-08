@@ -28,6 +28,12 @@ export const SUPABASE_TIMEOUT_MS = {
   admin: 25_000,
   /** Fire-and-forget tracking endpoints (e.g. /api/pageview). */
   tracking: 4_000,
+  /**
+   * Public form submits (/api/assessment, /api/leads). The visitor is waiting
+   * on the button, so give up after 10s per call and answer 503 instead of
+   * holding them for the 25s service-role default.
+   */
+  publicSubmit: 10_000,
 } as const;
 
 /**
