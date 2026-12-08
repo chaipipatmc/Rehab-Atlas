@@ -30,6 +30,7 @@ const VALID_AGENTS: AgentType[] = [
   "content_orchestrator",
   "system_orchestrator",
   "data_verifier",
+  "referrer_outreach",
 ];
 
 // Allowlist of editable keys per agent. Anything not in this map is rejected

@@ -34,6 +34,7 @@ interface AgentConfig {
   content_orchestrator: boolean;
   system_orchestrator: boolean;
   data_verifier: boolean;
+  referrer_outreach: boolean;
 }
 
 interface AgentTaskRow {
@@ -60,7 +61,7 @@ const AGENT_GROUPS = [
   },
   {
     title: "Outreach Pipeline",
-    agents: ["outreach_orchestrator", "outreach_research", "outreach_followup", "outreach_response", "outreach_agreement", "outreach_activation"],
+    agents: ["outreach_orchestrator", "outreach_research", "outreach_followup", "outreach_response", "outreach_agreement", "outreach_activation", "referrer_outreach"],
   },
   {
     title: "Content Agents",
@@ -78,6 +79,7 @@ const AGENT_INFO: Record<string, { label: string; description: string; icon: typ
   outreach_followup: { label: "Follow-up", description: "Drafts follow-up emails (Day 3, 7, 14) to unresponsive centers and queues them for your approval.", icon: Send, color: "text-sky-600" },
   outreach_response: { label: "Response Handler", description: "Detects inbound replies, analyzes sentiment, routes next steps.", icon: MessageSquare, color: "text-emerald-600" },
   outreach_agreement: { label: "Agreement", description: "Prepares partnership agreements via PandaDoc for e-signature.", icon: FileSignature, color: "text-violet-600" },
+  referrer_outreach: { label: "Referrer Outreach", description: "Invites professional referrers (counsellors, clinics, EAPs) with one email each. Every email needs your approval one at a time (no bulk approve) and goes through the opt-out list and the shared daily cap. Off = approved referrer emails are not sent.", icon: Send, color: "text-sky-700" },
   outreach_activation: { label: "Activation", description: "Updates center data after agreement signing. Sends welcome emails.", icon: Activity, color: "text-emerald-600" },
   outreach_orchestrator: { label: "Orchestrator", description: "Coordinates all outreach agents and advances pipeline stages.", icon: Target, color: "text-primary" },
   content_creator: { label: "Content Creator", description: "Writes SEO blog articles with Unsplash images. Runs weekdays.", icon: PenTool, color: "text-rose-600" },
@@ -251,6 +253,7 @@ const TASK_GROUP_LABELS: Record<string, string> = {
   data_verifier: "Data Verification",
   lead_verify: "Lead Verification",
   follow_up: "Follow-ups",
+  referrer_outreach: "Referrer Emails (approve one by one)",
 };
 
 export default function AdminAgentsPage() {
@@ -370,6 +373,7 @@ export default function AdminAgentsPage() {
     stats.outreach_response = { pending: pending.outreach_response || 0, recent: recent.outreach_response || 0, detail: `Checks Gmail every 30 min. ${pending.outreach_response || 0} replies need review` };
     stats.outreach_agreement = { pending: pending.outreach_agreement || 0, recent: recent.outreach_agreement || 0, detail: `${pStages.terms_agreed || 0} centers ready for agreement` };
     stats.outreach_activation = { pending: 0, recent: 0, detail: `${pStages.active || 0} active partners onboarded` };
+    stats.referrer_outreach = { pending: pending.referrer_outreach || 0, recent: recent.referrer_outreach || 0, detail: `${pending.referrer_outreach || 0} referrer emails/replies awaiting your one-by-one review` };
 
     // Content agents
     stats.content_creator = { pending: 0, recent: recent.content_creator || 0, detail: `Pool: ${totalPool}/20 articles (${draftsCount || 0} drafts, ${approvedCount || 0} approved)` };
@@ -708,7 +712,7 @@ export default function AdminAgentsPage() {
                     {/* Group header */}
                     <div className="flex items-center justify-between px-5 py-3 hover:bg-surface-container/30 transition-colors duration-200">
                       <div className="flex items-center gap-3">
-                        {statusFilter === "awaiting_owner" && (
+                        {statusFilter === "awaiting_owner" && agentType !== "referrer_outreach" && (
                           <input
                             type="checkbox"
                             checked={groupTasks.filter(t => t.status === "awaiting_owner").every(t => selectedTasks.has(t.id)) && groupTasks.some(t => t.status === "awaiting_owner")}
@@ -735,7 +739,7 @@ export default function AdminAgentsPage() {
                       <div className="px-5 pb-4 space-y-2">
                         {groupTasks.map((task) => (
                           <div key={task.id} className="flex items-start gap-2">
-                            {task.status === "awaiting_owner" && (
+                            {task.status === "awaiting_owner" && task.agent_type !== "referrer_outreach" && (
                               <input
                                 type="checkbox"
                                 checked={selectedTasks.has(task.id)}
@@ -1058,7 +1062,7 @@ function TaskCard({
   const checklist = task.checklist as Record<string, unknown> | null;
   // Any queued email draft (initial outreach, follow-up, welcome, admin reminder) gets the email preview/edit view
   const isOutreachEmail =
-    ["outreach_research", "outreach_followup", "outreach_activation", "follow_up"].includes(task.agent_type) &&
+    ["outreach_research", "outreach_followup", "outreach_activation", "follow_up", "referrer_outreach"].includes(task.agent_type) &&
     !!checklist?.body_text;
   const isReplyTask = task.agent_type === "outreach_response" && !!checklist?.suggested_reply;
   const centerName = checklist?.center_name ? String(checklist.center_name) : null;

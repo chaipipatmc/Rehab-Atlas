@@ -14,6 +14,7 @@ import { sendApprovedOutreach } from "@/lib/agents/outreach/research";
 import { sendApprovedAgreement } from "@/lib/agents/outreach/agreement";
 import { sendApprovedFollowUp } from "@/lib/agents/outreach/followup";
 import { sendApprovedActivationEmail } from "@/lib/agents/outreach/activation";
+import { sendApprovedReferrerEmail, declineReferrer, REFERRER_ENTITY_TYPE } from "@/lib/agents/outreach/referrer";
 import { sendOutreachEmail, OutreachBlockedError } from "@/lib/agents/outreach/policy";
 import { sendApprovedFollowUpEmail, abandonFollowUp } from "@/lib/agents/follow-up";
 import { validateOrigin } from "@/lib/csrf";
@@ -509,6 +510,24 @@ async function executePostAction(
         break;
       }
 
+      case "referrer_outreach": {
+        // One approved task = one email to the partner's own single address,
+        // through sendOutreachEmail (exclusion, opt-out, shared daily cap).
+        // Reply tasks (entity_type referral_partner_reply) never send.
+        // Center outreach_pipeline rows are never touched here.
+        if (entityType !== REFERRER_ENTITY_TYPE) break;
+        const refChecklist = task.checklist as Record<string, unknown> | null;
+        if (!refChecklist?.to_email || !refChecklist?.body_text) {
+          throw new Error("Referrer task has no email draft (to_email/body_text missing)");
+        }
+        await sendApprovedReferrerEmail(entityId, {
+          to_email: refChecklist.to_email as string,
+          subject: (refChecklist.subject as string) || "A free resource for clients considering treatment abroad",
+          body_text: refChecklist.body_text as string,
+        });
+        break;
+      }
+
       case "follow_up": {
         // Admin follow-up reminder (partner/author) — send only after approval
         if (entityType === "agent_follow_up") {
@@ -542,6 +561,10 @@ async function executePostAction(
         .from("outreach_pipeline")
         .update({ stage: "stalled", next_follow_up_at: null })
         .eq("id", entityId);
+    }
+    // Rejecting a referrer draft parks that partner (no email, no pipeline change)
+    if (agentType === "referrer_outreach" && entityType === REFERRER_ENTITY_TYPE) {
+      await declineReferrer(entityId);
     }
     // Rejecting an admin reminder abandons that reminder sequence
     if (agentType === "follow_up" && entityType === "agent_follow_up") {

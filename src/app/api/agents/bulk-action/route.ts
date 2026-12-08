@@ -15,10 +15,9 @@ import { sendApprovedOutreach } from "@/lib/agents/outreach/research";
 import { OutreachBlockedError } from "@/lib/agents/outreach/policy";
 import { validateOrigin } from "@/lib/csrf";
 import { pingIndexNow } from "@/lib/seo/indexnow";
+import { isBulkApprovable } from "@/lib/agents/bulk-policy";
 
 export const maxDuration = 300; // 5 minutes for bulk sends
-
-const BULK_APPROVE_TYPES = new Set(["outreach_research", "content_admin"]);
 
 export async function POST(request: Request) {
   const originError = validateOrigin(request);
@@ -76,7 +75,7 @@ export async function POST(request: Request) {
   // center/lead/data reviews) must be approved one by one so it is actually
   // sent/applied — never silently marked approved without its side effect.
   if (decision === "approve") {
-    const unsupported = tasks.filter((t) => !BULK_APPROVE_TYPES.has(t.agent_type as string));
+    const unsupported = tasks.filter((t) => !isBulkApprovable(t.agent_type as string));
     if (unsupported.length > 0) {
       const types = [...new Set(unsupported.map((t) => t.agent_type as string))];
       return NextResponse.json(

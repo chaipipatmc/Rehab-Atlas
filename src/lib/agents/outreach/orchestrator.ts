@@ -11,6 +11,7 @@ import { sendAgentEmail } from "@/lib/agents/notify";
 import { processResearchAndDraft, selectNextNewCenterIds } from "./research";
 import { processFollowUps } from "./followup";
 import { processInboundReplies } from "./response-handler";
+import { processReferrerReplies } from "./referrer";
 import { prepareAgreement, checkAgreementStatus } from "./agreement";
 import { activateCenter } from "./activation";
 import { getExclusionReason, type ExclusionCandidate } from "./policy";
@@ -63,6 +64,15 @@ export async function runOrchestrator(): Promise<void> {
       await processInboundReplies();
     } catch (err) {
       console.error("Response processing failed:", err);
+    }
+  }
+
+  // 3b. Referrer replies (opt-out capture; never sends)
+  if ((await isAgentEnabled("outreach_response")) || (await isAgentEnabled("referrer_outreach"))) {
+    try {
+      await processReferrerReplies();
+    } catch (err) {
+      console.error("Referrer reply processing failed:", err);
     }
   }
 

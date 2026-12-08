@@ -193,6 +193,32 @@ export function isOptedOutNotes(notes: string | null | undefined): boolean {
   return !!notes && (notes.includes(OPTED_OUT_MARKER) || notes.includes(EXCLUDED_MARKER));
 }
 
+/** Referral partner statuses that must never receive another email. */
+export const REFERRAL_BLOCKED_STATUSES = new Set(["opted_out", "excluded", "declined"]);
+
+/**
+ * Returns a reason if a referral partner must not be emailed, else null.
+ * Fails closed: a missing row or lookup error blocks the send.
+ */
+export async function getReferralPartnerBlockReason(partnerId: string): Promise<string | null> {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("referral_partners")
+    .select("org_name, email, status, notes, source_url")
+    .eq("id", partnerId)
+    .maybeSingle();
+  if (error || !data) return "referral partner lookup failed (fail-closed)";
+  const status = String(data.status || "");
+  if (REFERRAL_BLOCKED_STATUSES.has(status) || isOptedOutNotes(data.notes as string | null)) {
+    return `referral partner ${status === "excluded" ? "excluded" : "opted out / declined"}`;
+  }
+  return getExclusionReason({
+    name: data.org_name as string | null,
+    email: data.email as string | null,
+    website_url: data.source_url as string | null,
+  });
+}
+
 // ── 3. Daily cap (fail-closed) ─────────────────────────────────────────────
 
 export const DEFAULT_DAILY_EMAIL_LIMIT = 10;
@@ -286,6 +312,8 @@ export async function sendOutreachEmail(params: {
   bodyText: string;
   threadId?: string;
   pipelineId?: string;
+  /** Professional referrer (referral_partners.id) — checked for opt-out/exclusion. */
+  referralPartnerId?: string;
 }): Promise<SendEmailResult | null> {
   const to = (params.to.match(/<([^>]+)>/)?.[1] || params.to).trim();
   if (!to) throw new OutreachBlockedError("missing recipient");
@@ -312,13 +340,23 @@ export async function sendOutreachEmail(params: {
     }
   }
 
+  // Opt-out / excluded referral partner (fail-closed on lookup error)
+  if (params.referralPartnerId) {
+    const reason = await getReferralPartnerBlockReason(params.referralPartnerId);
+    if (reason) throw new OutreachBlockedError(reason);
+  }
+
   // Daily cap — checked for every single email
   const cap = await checkDailyCap();
   if (!cap.ok) {
     await logAgentAction({
       agent_type: "outreach_orchestrator",
       action: "send_blocked",
-      details: { reason: cap.reason, pipeline_id: params.pipelineId || null },
+      details: {
+        reason: cap.reason,
+        pipeline_id: params.pipelineId || null,
+        referral_partner_id: params.referralPartnerId || null,
+      },
     });
     throw new OutreachBlockedError(cap.reason, "global");
   }

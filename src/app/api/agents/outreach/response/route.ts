@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isAgentEnabled } from "@/lib/agents/config";
 import { verifyWebhookSecret, verifyCronSecret } from "@/lib/agents/base";
 import { processInboundReplies } from "@/lib/agents/outreach/response-handler";
+import { processReferrerReplies } from "@/lib/agents/outreach/referrer";
 
 // POST: Handle Gmail push notification or trigger manual scan
 export async function POST(request: Request) {
@@ -28,5 +29,6 @@ export async function POST(request: Request) {
   if (!enabled) return NextResponse.json({ skipped: true, reason: "Response agent disabled" });
 
   const stats = await processInboundReplies();
-  return NextResponse.json({ success: true, stats });
+  const referrers = await processReferrerReplies();
+  return NextResponse.json({ success: true, stats, referrers });
 }

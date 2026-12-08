@@ -32,7 +32,8 @@ describe("getAgentConfig", () => {
     expect(cfg.outreach_research).toBe(false);
     expect(cfg.content_creator).toBe(false);
     expect("unknown_thing" in cfg).toBe(false);
-    expect(Object.keys(cfg)).toHaveLength(17);
+    expect(cfg.referrer_outreach).toBe(false); // new 2026-12-08, default off
+    expect(Object.keys(cfg)).toHaveLength(18);
   });
 
   it("falls back to all-off defaults when the query fails", async () => {
