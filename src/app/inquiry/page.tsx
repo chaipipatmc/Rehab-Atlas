@@ -179,7 +179,7 @@ export default async function InquiryPage({ searchParams }: PageProps) {
                 <h3 className="text-sm font-semibold text-foreground">Privacy First</h3>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Your inquiry is encrypted using industry-leading protocols. Information is only shared with specialized medical recovery staff at the selected treatment center under strict confidentiality agreements.
+                Your inquiry is encrypted in transit and at rest. It is read by the Rehab-Atlas team and shared only with the treatment centre(s) the team selects for your enquiry.
               </p>
               <div className="mt-4 space-y-2">
                 <p className="text-[10px] text-muted-foreground flex items-center gap-1.5">

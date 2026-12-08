@@ -125,7 +125,7 @@ export default async function HomePage() {
               <em className="font-editorial italic text-primary">Confidentially</em>
             </h1>
             <p className="mt-6 text-base text-muted-foreground max-w-lg leading-relaxed">
-              Answer a few private questions and we&apos;ll match you with vetted treatment
+              Answer a few private questions and we&apos;ll match you with listed treatment
               centers based on your situation — for yourself or a loved one. Independent,
               specialist-reviewed, and yours to control.
             </p>
@@ -386,7 +386,7 @@ export default async function HomePage() {
                   Featured Centers
                 </h2>
                 <p className="mt-2 text-sm text-muted-foreground max-w-md">
-                  Vetted facilities in our network. Specializations, settings, and care levels vary — the assessment surfaces which actually fit you.
+                  Facilities listed on Rehab-Atlas. Specializations, settings, and care levels vary — the assessment surfaces which actually fit you.
                 </p>
               </div>
               <Link href="/centers" className="hidden md:flex items-center gap-1 text-sm text-primary hover:text-primary-dim transition-colors duration-300">

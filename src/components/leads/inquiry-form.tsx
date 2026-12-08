@@ -359,7 +359,7 @@ export function InquiryForm({ centerId, centerName, prefill }: InquiryFormProps)
         <Label htmlFor="consent" className="text-xs text-muted-foreground leading-relaxed cursor-pointer">
           I consent to Rehab-Atlas processing my data according to the{" "}
           <Link href="/pages/privacy-policy" className="text-primary underline">Privacy Policy</Link>.
-          I understand that my information is encrypted and only shared with selected treatment centers under strict confidentiality agreements.
+          I understand that my information is encrypted, read by the Rehab-Atlas team, and shared only with the treatment centre(s) the team selects for my enquiry.
         </Label>
       </div>
 

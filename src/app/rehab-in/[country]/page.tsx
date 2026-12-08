@@ -30,6 +30,14 @@ export const revalidate = 3600;
 // country content only) — cap well below the 300s default.
 export const maxDuration = 120;
 
+// No paths at build time, but declaring generateStaticParams makes this an
+// ISR route: each slug is rendered on first request and then cached
+// (revalidate above). Without it Next renders the route dynamically on every
+// request (Cache-Control: private, no-store), seen in production 2026-12-08.
+export async function generateStaticParams(): Promise<{ country: string }[]> {
+  return [];
+}
+
 const UNSPLASH_TIMEOUT_MS = 5_000;
 const CLAUDE_TIMEOUT_MS = 30_000;
 
@@ -309,7 +317,7 @@ Warm, professional, compassionate tone. No specific prices or counts. Each parag
       },
     ],
     highlights: [
-      `${centerCount > 0 ? centerCount : "Multiple"} verified rehabilitation facilities`,
+      `${centerCount > 0 ? centerCount : "Multiple"} listed rehabilitation facilities`,
       topFocus.length > 0
         ? `Specialties include ${topFocus.slice(0, 3).join(", ")}`
         : "Wide range of treatment specialties",
@@ -639,7 +647,7 @@ export default async function CountryRehabPage({ params }: PageProps) {
               No centers listed yet
             </p>
             <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
-              We are actively adding verified rehab centers in {countryName}.
+              We are actively adding rehab centers in {countryName}.
               Check back soon or contact us for recommendations.
             </p>
             <Button

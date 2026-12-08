@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/server";
+import { throwIfUnavailable } from "@/lib/supabase/timeout";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowLeft, Scale, FileText, ShieldCheck, AlertCircle, BookOpen, Calendar } from "lucide-react";
@@ -11,15 +12,28 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+// Published CMS pages (legal / info) — public, so ISR with a cookieless
+// client. generateStaticParams (empty) keeps the route ISR instead of
+// dynamic; a Supabase timeout throws (keeps the cached copy) rather than
+// rendering a 404.
+export const revalidate = 3600;
+export const maxDuration = 60;
+export const dynamicParams = true;
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [];
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const supabase = await createClient();
-  const { data: page } = await supabase
+  const supabase = createPublicClient();
+  const metaRes = await supabase
     .from("pages")
     .select("title, meta_title, meta_description")
     .eq("slug", slug)
     .eq("status", "published")
-    .single();
+    .maybeSingle();
+  throwIfUnavailable(metaRes, "cms page metadata");
+  const page = metaRes.data;
 
   if (!page) return { title: "Page Not Found" };
   return {
@@ -119,14 +133,17 @@ const mdComponents: Components = {
 
 export default async function CMSPage({ params }: PageProps) {
   const { slug } = await params;
-  const supabase = await createClient();
+  const supabase = createPublicClient();
 
-  const { data: page } = await supabase
+  const pageRes = await supabase
     .from("pages")
     .select("*")
     .eq("slug", slug)
     .eq("status", "published")
-    .single();
+    .maybeSingle();
+  // A timeout must not fall through to notFound() (cached 404).
+  throwIfUnavailable(pageRes, "cms page");
+  const page = pageRes.data;
 
   if (!page) notFound();
 

@@ -17,7 +17,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Partner With Rehab-Atlas — Join Our Curated Global Network",
   description:
-    "Join Rehab-Atlas as a verified partner center. Receive qualified referrals, build credibility with our trust badge, and reach patients seeking world-class rehabilitation.",
+    "List your center on Rehab-Atlas. Receive qualified referrals, build credibility with our trust badge, and reach patients seeking world-class rehabilitation.",
 };
 
 const HOW_IT_WORKS = [

@@ -45,7 +45,7 @@ export default function NotFound() {
               Center Directory
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              Verified rehab centers worldwide
+              Rehab centers worldwide
             </p>
           </Link>
           <Link

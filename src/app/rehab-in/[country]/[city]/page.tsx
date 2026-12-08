@@ -105,7 +105,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!loc) return { title: "Location Not Found — Rehab-Atlas" };
 
   const title = `Rehab Centers in ${loc.cityName}, ${loc.countryName} — Verified Programs | Rehab-Atlas`;
-  const description = `Find verified rehabilitation centers in ${loc.cityName}, ${loc.countryName}. Compare treatment programs, pricing, and amenities. Confidential inquiries through Rehab-Atlas.`;
+  const description = `Find rehabilitation centers in ${loc.cityName}, ${loc.countryName}. Compare treatment programs, pricing, and amenities. Confidential inquiries through Rehab-Atlas.`;
 
   return {
     title,
@@ -171,7 +171,7 @@ export default async function CityRehabPage({ params }: PageProps) {
   const faqs = [
     {
       question: `How many rehab centers are in ${loc.cityName}?`,
-      answer: `${centerCount} verified rehabilitation ${centerCount === 1 ? "center is" : "centers are"} currently listed in ${loc.cityName}, ${loc.countryName} on Rehab-Atlas. All listings are vetted by our editorial team before publication.`,
+      answer: `${centerCount} rehabilitation ${centerCount === 1 ? "center is" : "centers are"} currently listed in ${loc.cityName}, ${loc.countryName} on Rehab-Atlas. Details come from each center's own information; confirm programs, licensing, and costs directly with the center.`,
     },
     {
       question: `What types of treatment are available in ${loc.cityName}?`,
@@ -209,7 +209,7 @@ export default async function CityRehabPage({ params }: PageProps) {
       />
       <MedicalWebPageJsonLd
         title={`Rehab Centers in ${loc.cityName}, ${loc.countryName}`}
-        description={`Verified rehabilitation centers and treatment programs in ${loc.cityName}.`}
+        description={`Rehabilitation centers and treatment programs in ${loc.cityName}.`}
         url={`${BASE_URL}/rehab-in/${countrySlug}/${citySlug}`}
       />
       <FAQJsonLd faqs={faqs} />
@@ -240,7 +240,7 @@ export default async function CityRehabPage({ params }: PageProps) {
             </h1>
             <p className="mt-4 text-base md:text-lg text-white/80 leading-relaxed max-w-2xl">
               {centerCount > 0
-                ? `${centerCount} verified rehabilitation ${centerCount === 1 ? "facility" : "facilities"} in ${loc.cityName}, ${loc.countryName}. Compare programs, pricing, and clinical approach before reaching out — all inquiries handled confidentially through Rehab-Atlas.`
+                ? `${centerCount} listed rehabilitation ${centerCount === 1 ? "facility" : "facilities"} in ${loc.cityName}, ${loc.countryName}. Compare programs, pricing, and clinical approach before reaching out — all inquiries handled confidentially through Rehab-Atlas.`
                 : `Discover rehabilitation options near ${loc.cityName}, ${loc.countryName}. Our specialists can help you find the right center.`}
             </p>
             <div className="flex flex-wrap items-center gap-3 mt-6">

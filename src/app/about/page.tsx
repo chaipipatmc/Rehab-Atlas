@@ -73,7 +73,7 @@ export default function AboutPage() {
             <div className="space-y-4">
               {[
                 { icon: Shield, title: "Privacy First", desc: "Your inquiry is confidential. We never share your data without explicit consent." },
-                { icon: Globe, title: "Global Network", desc: "Access to vetted treatment centers across multiple countries and specializations." },
+                { icon: Globe, title: "Global Network", desc: "Access to listed treatment centers across multiple countries and specializations." },
                 { icon: Heart, title: "Compassion-Driven", desc: "Every interaction is guided by empathy, discretion, and genuine care." },
               ].map((item) => (
                 <div key={item.title} className="flex gap-4 bg-surface-container-lowest rounded-xl p-5 shadow-ambient">

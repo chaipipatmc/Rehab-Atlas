@@ -26,6 +26,14 @@ export const revalidate = 600;
 export const maxDuration = 60;
 export const dynamicParams = true;
 
+// No paths at build time, but declaring generateStaticParams makes this an
+// ISR route: each slug is rendered on first request and then cached
+// (revalidate above). Without it Next renders the route dynamically on every
+// request (Cache-Control: private, no-store), seen in production 2026-12-08.
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [];
+}
+
 const getPublishedCenterProfile = unstable_cache(
   async (slug: string) =>
     loadCenterProfile(createPublicClient(), slug, { includeUnpublished: false }),

@@ -187,7 +187,7 @@ export default async function RehabDestinationsPage() {
               No destinations available yet
             </p>
             <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
-              We are actively adding verified rehab centers worldwide. Check
+              We are actively adding rehab centers worldwide. Check
               back soon or contact us for recommendations.
             </p>
           </div>

@@ -22,7 +22,7 @@ export const maxDuration = 60;
 export const metadata: Metadata = {
   title: "Browse Rehab Centers",
   description:
-    "Curated healing environments tailored to your recovery journey. Each facility is vetted for excellence and compassionate care.",
+    "Curated healing environments tailored to your recovery journey. Compare listed facilities by location, specialization, and setting.",
 };
 
 const PAGE_SIZE = 12;
@@ -265,7 +265,7 @@ export default async function CentersPage({ searchParams }: PageProps) {
               </h1>
               <p className="mt-2 text-sm text-white/70 max-w-lg">
                 Curated healing environments tailored to your recovery journey.
-                Each facility is vetted for excellence and compassionate care.
+                Compare listed facilities by location, specialization, and setting.
               </p>
             </div>
             <div className="flex items-center gap-4">
