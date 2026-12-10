@@ -7,10 +7,23 @@
  * listings can reference arbitrary external hosts — for those we render
  * next/image with `unoptimized` so they still display instead of throwing.
  */
+// Center photos we host ourselves under public/images/ (e.g. re-hosted
+// copies of images that used to be hotlinked from a center's website).
+// Stored in the DB as absolute https://rehab-atlas.com/images/... URLs so
+// server-side consumers (data verifier, vision checks) can fetch them; the
+// optimizer allowlist in next.config.ts only covers this /images/ path.
+const OWN_IMAGE_HOSTS = new Set(["rehab-atlas.com", "www.rehab-atlas.com"]);
+export const OWN_IMAGE_PATH_PREFIX = "/images/";
+
 export function canOptimizeImage(url: string | null | undefined): boolean {
   if (!url) return false;
+  if (url.startsWith(OWN_IMAGE_PATH_PREFIX)) return true;
   try {
-    const host = new URL(url).hostname;
+    const parsed = new URL(url);
+    const host = parsed.hostname;
+    if (OWN_IMAGE_HOSTS.has(host)) {
+      return parsed.protocol === "https:" && parsed.pathname.startsWith(OWN_IMAGE_PATH_PREFIX);
+    }
     return (
       host.endsWith(".supabase.co") ||
       host === "images.unsplash.com" ||

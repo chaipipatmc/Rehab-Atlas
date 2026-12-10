@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "*.supabase.co" },
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "https", hostname: "images.pexels.com" },
+      // Center photos re-hosted in public/images/ (absolute URLs in the DB).
+      { protocol: "https", hostname: "rehab-atlas.com", pathname: "/images/**" },
     ],
     formats: ["image/avif", "image/webp"],
     // Keep optimized variants for 31 days (perf 2026-12-11). Source photos
