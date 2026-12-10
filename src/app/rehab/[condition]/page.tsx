@@ -402,7 +402,7 @@ export default async function ConditionPage({
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
               {countriesWithCondition.map(([country, count]) => (
-                <Link
+                <Link prefetch={false}
                   key={country}
                   href={`/rehab-in/${countryToSlug(country)}`}
                   className="flex items-center justify-between p-4 rounded-xl bg-surface-container-lowest shadow-ambient hover:shadow-ambient-lg transition-all duration-300 group"

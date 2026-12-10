@@ -75,28 +75,12 @@ const resolveLocation = cache(
   },
 );
 
+// No paths at build time (perf 2026-12-11): prerendering every pair/city at
+// build hit Supabase hundreds of times in parallel and saturated the small DB
+// during each deploy. Declaring generateStaticParams (empty) keeps the route
+// ISR — each page renders on its first request, then is cached (revalidate).
 export async function generateStaticParams(): Promise<{ country: string; city: string }[]> {
-  try {
-    const admin = createAdminClient();
-    const { data } = await admin
-      .from("centers")
-      .select("country, city")
-      .eq("status", "published");
-    if (!data) return [];
-
-    const seen = new Set<string>();
-    const out: { country: string; city: string }[] = [];
-    for (const row of data) {
-      if (!row.country || !row.city) continue;
-      const key = `${countryToSlug(row.country)}/${cityToSlug(row.city)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ country: countryToSlug(row.country), city: cityToSlug(row.city) });
-    }
-    return out;
-  } catch {
-    return [];
-  }
+  return [];
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -223,7 +207,7 @@ export default async function CityRehabPage({ params }: PageProps) {
             <span>/</span>
             <Link href="/rehab-in" className="hover:text-white/80 transition-colors">Destinations</Link>
             <span>/</span>
-            <Link href={`/rehab-in/${countrySlug}`} className="hover:text-white/80 transition-colors">
+            <Link prefetch={false} href={`/rehab-in/${countrySlug}`} className="hover:text-white/80 transition-colors">
               {loc.countryName}
             </Link>
             <span>/</span>
@@ -291,7 +275,7 @@ export default async function CityRehabPage({ params }: PageProps) {
               We&apos;re adding centers in {loc.cityName} soon. Browse all centers in {loc.countryName} below or contact our team.
             </p>
             <Button className="rounded-full gradient-primary text-white mt-6" asChild>
-              <Link href={`/rehab-in/${countrySlug}`}>All {loc.countryName} Centers</Link>
+              <Link prefetch={false} href={`/rehab-in/${countrySlug}`}>All {loc.countryName} Centers</Link>
             </Button>
           </div>
         )}
@@ -314,7 +298,7 @@ export default async function CityRehabPage({ params }: PageProps) {
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-8">
                 {CONDITIONS_FOR_LINKS.filter((c) => conditionsAvailable.has(c.slug)).map((cond) => (
-                  <Link
+                  <Link prefetch={false}
                     key={cond.slug}
                     href={`/rehab-in/${countrySlug}/${citySlug}/${cond.slug}`}
                     className="flex items-center justify-between p-4 rounded-xl bg-surface-container-lowest shadow-ambient hover:shadow-ambient-lg transition-all group"
@@ -375,7 +359,7 @@ export default async function CityRehabPage({ params }: PageProps) {
 
       {/* Back to country */}
       <div className="container mx-auto px-4 sm:px-6 pb-12 text-center">
-        <Link
+        <Link prefetch={false}
           href={`/rehab-in/${countrySlug}`}
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >

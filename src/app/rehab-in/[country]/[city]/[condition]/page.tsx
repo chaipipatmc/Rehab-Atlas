@@ -71,49 +71,12 @@ const resolveLocation = cache(
   },
 );
 
-export async function generateStaticParams(): Promise<
-  { country: string; city: string; condition: string }[]
-> {
-  try {
-    const admin = createAdminClient();
-    const { data } = await admin
-      .from("centers")
-      .select("country, city, treatment_focus")
-      .eq("status", "published");
-    if (!data) return [];
-
-    // Build a map of (country, city) → set of treatment_focus tokens
-    type LocBucket = { countrySlug: string; citySlug: string; focus: Set<string> };
-    const buckets = new Map<string, LocBucket>();
-    for (const row of data) {
-      if (!row.country || !row.city) continue;
-      const cSlug = countryToSlug(row.country);
-      const citySlug = cityToSlug(row.city);
-      const key = `${cSlug}/${citySlug}`;
-      if (!buckets.has(key)) {
-        buckets.set(key, { countrySlug: cSlug, citySlug, focus: new Set() });
-      }
-      const bucket = buckets.get(key)!;
-      const focus = (row as { treatment_focus: string[] | null }).treatment_focus || [];
-      for (const f of focus) bucket.focus.add(f);
-    }
-
-    const out: { country: string; city: string; condition: string }[] = [];
-    for (const bucket of buckets.values()) {
-      for (const [condSlug, def] of Object.entries(CITY_CONDITIONS)) {
-        if (def.filters.some((f) => bucket.focus.has(f))) {
-          out.push({
-            country: bucket.countrySlug,
-            city: bucket.citySlug,
-            condition: condSlug,
-          });
-        }
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
+// No paths at build time (perf 2026-12-11): prerendering every pair/city at
+// build hit Supabase hundreds of times in parallel and saturated the small DB
+// during each deploy. Declaring generateStaticParams (empty) keeps the route
+// ISR — each page renders on its first request, then is cached (revalidate).
+export async function generateStaticParams(): Promise<{ country: string; city: string; condition: string }[]> {
+  return [];
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -213,9 +176,9 @@ export default async function CityConditionPage({ params }: PageProps) {
           <span>/</span>
           <Link href="/rehab-in" className="hover:text-foreground">Destinations</Link>
           <span>/</span>
-          <Link href={`/rehab-in/${countrySlug}`} className="hover:text-foreground">{loc.countryName}</Link>
+          <Link prefetch={false} href={`/rehab-in/${countrySlug}`} className="hover:text-foreground">{loc.countryName}</Link>
           <span>/</span>
-          <Link href={`/rehab-in/${countrySlug}/${citySlug}`} className="hover:text-foreground">{loc.cityName}</Link>
+          <Link prefetch={false} href={`/rehab-in/${countrySlug}/${citySlug}`} className="hover:text-foreground">{loc.cityName}</Link>
           <span>/</span>
           <span className="text-foreground">{cond.label}</span>
         </nav>
@@ -238,7 +201,7 @@ export default async function CityConditionPage({ params }: PageProps) {
               <Link href="/assessment">Take Confidential Assessment</Link>
             </Button>
             <Button variant="outline" className="rounded-full ghost-border border-0 hover:bg-surface-container" asChild>
-              <Link href={`/rehab-in/${countrySlug}/${citySlug}`}>
+              <Link prefetch={false} href={`/rehab-in/${countrySlug}/${citySlug}`}>
                 All {loc.cityName} Centers
               </Link>
             </Button>
@@ -272,13 +235,13 @@ export default async function CityConditionPage({ params }: PageProps) {
             >
               {cond.label} (all countries)
             </Link>
-            <Link
+            <Link prefetch={false}
               href={`/rehab-in/${countrySlug}`}
               className="text-xs bg-surface-container-high text-foreground rounded-full px-3 py-1.5 hover:bg-primary/10 hover:text-primary transition-colors"
             >
               All rehabs in {loc.countryName}
             </Link>
-            <Link
+            <Link prefetch={false}
               href={`/rehab-in/${countrySlug}/${citySlug}`}
               className="text-xs bg-surface-container-high text-foreground rounded-full px-3 py-1.5 hover:bg-primary/10 hover:text-primary transition-colors"
             >
@@ -307,7 +270,7 @@ export default async function CityConditionPage({ params }: PageProps) {
 
         {/* Back nav */}
         <div className="mt-12 text-center">
-          <Link
+          <Link prefetch={false}
             href={`/rehab-in/${countrySlug}/${citySlug}`}
             className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >

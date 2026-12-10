@@ -21,10 +21,10 @@ export function Footer() {
           <div>
             <h3 className="text-xs uppercase tracking-wider text-foreground font-medium mb-3">Platform</h3>
             <ul className="space-y-2">
-              <li><Link href="/centers" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Browse Centers</Link></li>
-              <li><Link href="/assessment" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Take Assessment</Link></li>
-              <li><Link href="/blog" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Articles & Resources</Link></li>
-              <li><Link href="/inquiry" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Submit Inquiry</Link></li>
+              <li><Link prefetch={false} href="/centers" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Browse Centers</Link></li>
+              <li><Link prefetch={false} href="/assessment" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Take Assessment</Link></li>
+              <li><Link prefetch={false} href="/blog" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Articles & Resources</Link></li>
+              <li><Link prefetch={false} href="/inquiry" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Submit Inquiry</Link></li>
             </ul>
           </div>
 
@@ -32,10 +32,10 @@ export function Footer() {
           <div>
             <h3 className="text-xs uppercase tracking-wider text-foreground font-medium mb-3">Company</h3>
             <ul className="space-y-2">
-              <li><Link href="/about" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">About Us</Link></li>
-              <li><Link href="/contact" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Contact Specialist</Link></li>
-              <li><Link href="/partner/join" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Center Partnership</Link></li>
-              <li><Link href="/pages/hipaa" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Data Security &amp; Privacy</Link></li>
+              <li><Link prefetch={false} href="/about" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">About Us</Link></li>
+              <li><Link prefetch={false} href="/contact" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Contact Specialist</Link></li>
+              <li><Link prefetch={false} href="/partner/join" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Center Partnership</Link></li>
+              <li><Link prefetch={false} href="/pages/hipaa" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Data Security &amp; Privacy</Link></li>
             </ul>
           </div>
 
@@ -47,9 +47,9 @@ export function Footer() {
             </p>
             <NewsletterSignup />
             <ul className="space-y-2 mt-5 pt-4 border-t border-surface-container">
-              <li><Link href="/pages/privacy-policy" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Privacy Policy</Link></li>
-              <li><Link href="/pages/terms-of-use" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Terms of Service</Link></li>
-              <li><Link href="/pages/disclaimer" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Medical Disclaimer</Link></li>
+              <li><Link prefetch={false} href="/pages/privacy-policy" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Privacy Policy</Link></li>
+              <li><Link prefetch={false} href="/pages/terms-of-use" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Terms of Service</Link></li>
+              <li><Link prefetch={false} href="/pages/disclaimer" className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-300">Medical Disclaimer</Link></li>
             </ul>
           </div>
         </div>

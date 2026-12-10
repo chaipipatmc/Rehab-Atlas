@@ -69,14 +69,13 @@ interface UserInfo {
   full_name: string | null;
 }
 
-export function Header() {
+export function Header({ countries }: { countries: string[] }) {
   const [open, setOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [centersMenuOpen, setCentersMenuOpen] = useState(false);
   const [treatmentsMenuOpen, setTreatmentsMenuOpen] = useState(false);
   const [user, setUser] = useState<UserInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [countries, setCountries] = useState<string[]>([]);
   const router = useRouter();
   const pathname = usePathname();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -116,21 +115,8 @@ export function Header() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Fetch countries for sub-menu
-  useEffect(() => {
-    const supabase = createClient();
-    supabase
-      .from("centers")
-      .select("country")
-      .eq("status", "published")
-      .not("country", "is", null)
-      .then(({ data }) => {
-        if (data) {
-          const unique = [...new Set(data.map((c) => c.country).filter(Boolean))].sort() as string[];
-          setCountries(unique);
-        }
-      });
-  }, []);
+  // Countries for the sub-menu come from the server (cached in
+  // src/lib/nav-countries.ts) instead of a browser Supabase query per page.
 
   // Close menus on click outside
   useEffect(() => {
@@ -282,7 +268,7 @@ export function Header() {
                           By Country
                         </p>
                         {countries.map((country) => (
-                          <Link
+                          <Link prefetch={false}
                             key={country}
                             href={`/rehab-in/${countryToSlug(country)}`}
                             onClick={() => setCentersMenuOpen(false)}
@@ -455,7 +441,7 @@ export function Header() {
                         {link.href === "/centers" && countries.length > 0 && (
                           <div className="ml-4 mt-0.5 space-y-0.5">
                             {countries.map((country) => (
-                              <Link
+                              <Link prefetch={false}
                                 key={country}
                                 href={`/rehab-in/${countryToSlug(country)}`}
                                 onClick={() => setOpen(false)}

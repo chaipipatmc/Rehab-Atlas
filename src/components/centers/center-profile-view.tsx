@@ -153,7 +153,7 @@ export function CenterProfileView({
           {typedCenter.country && countrySlug && (
             <>
               <span>/</span>
-              <Link href={`/rehab-in/${countrySlug}`} className="hover:text-foreground transition-colors duration-300">
+              <Link prefetch={false} href={`/rehab-in/${countrySlug}`} className="hover:text-foreground transition-colors duration-300">
                 {typedCenter.country}
               </Link>
             </>
@@ -161,7 +161,7 @@ export function CenterProfileView({
           {typedCenter.city && countrySlug && citySlug && (
             <>
               <span>/</span>
-              <Link href={`/rehab-in/${countrySlug}/${citySlug}`} className="hover:text-foreground transition-colors duration-300">
+              <Link prefetch={false} href={`/rehab-in/${countrySlug}/${citySlug}`} className="hover:text-foreground transition-colors duration-300">
                 {typedCenter.city}
               </Link>
             </>
@@ -187,7 +187,7 @@ export function CenterProfileView({
                 <div className="flex items-center gap-1 text-sm text-muted-foreground">
                   <MapPin className="h-3.5 w-3.5" />
                   {typedCenter.city && countrySlug && citySlug ? (
-                    <Link href={`/rehab-in/${countrySlug}/${citySlug}`} className="text-primary hover:underline">
+                    <Link prefetch={false} href={`/rehab-in/${countrySlug}/${citySlug}`} className="text-primary hover:underline">
                       {typedCenter.city}
                     </Link>
                   ) : typedCenter.city ? (
@@ -200,7 +200,7 @@ export function CenterProfileView({
                     <>
                       <span>{cityParts ? ", " : ""}</span>
                       {countrySlug ? (
-                        <Link href={`/rehab-in/${countrySlug}`} className="text-primary hover:underline">
+                        <Link prefetch={false} href={`/rehab-in/${countrySlug}`} className="text-primary hover:underline">
                           {typedCenter.country}
                         </Link>
                       ) : (
@@ -672,6 +672,7 @@ export function CenterProfileView({
                     return (
                       <Link
                         key={other.id}
+                        prefetch={false}
                         href={`/compare/${pairSlug}`}
                         className="flex items-center justify-between gap-3 p-4 rounded-xl bg-surface-container-lowest shadow-ambient hover:shadow-ambient-lg transition-all duration-300 group"
                       >

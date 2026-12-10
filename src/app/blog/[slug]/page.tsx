@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { createPublicClient } from "@/lib/supabase/server";
 import { throwIfUnavailable } from "@/lib/supabase/timeout";
-import { canOptimizeImage } from "@/lib/images";
+import { articleImageSources, canOptimizeImage } from "@/lib/images";
 import { BASE_URL } from "@/lib/site";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, BookOpen } from "lucide-react";
@@ -269,9 +269,21 @@ const blogMdComponents: Components = {
     </blockquote>
   ),
   hr: () => <hr className="border-[#e0e4e6] my-10" />,
-  img: ({ src, alt }) => (
-    <img src={src} alt={alt || ""} loading="lazy" decoding="async" className="rounded-xl shadow-md my-6 w-full" />
-  ),
+  img: ({ src, alt }) => {
+    // Unsplash URLs get a sized src + srcset (see articleImageSources).
+    const img = articleImageSources(typeof src === "string" ? src : null);
+    return (
+      <img
+        src={img.src}
+        srcSet={img.srcSet}
+        sizes={img.sizes}
+        alt={alt || ""}
+        loading="lazy"
+        decoding="async"
+        className="rounded-xl shadow-md my-6 w-full"
+      />
+    );
+  },
 };
 
 export default async function BlogPostPage({ params }: PageProps) {
@@ -492,6 +504,7 @@ export default async function BlogPostPage({ params }: PageProps) {
               {(post.tags as string[]).map((tag) => (
                 <Link
                   key={tag}
+                  prefetch={false}
                   href={`/blog?tag=${encodeURIComponent(tag)}`}
                   className="text-[10px] font-medium rounded-full px-3 py-1 bg-primary/8 text-primary/80 hover:bg-primary/15 transition-colors duration-200"
                 >

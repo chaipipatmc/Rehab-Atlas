@@ -183,7 +183,7 @@ export function ContactForm() {
       {/* Privacy note */}
       <p className="text-[11px] text-muted-foreground leading-relaxed">
         By submitting this form, you agree to our{" "}
-        <Link href="/pages/privacy-policy" className="text-primary hover:underline">
+        <Link prefetch={false} href="/pages/privacy-policy" className="text-primary hover:underline">
           Privacy Policy
         </Link>
         . All information is held in strict confidence and will never be shared

@@ -145,7 +145,7 @@ export default async function RehabDestinationsPage() {
         {countries.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {countries.map((country) => (
-              <Link
+              <Link prefetch={false}
                 key={country.slug}
                 href={`/rehab-in/${country.slug}`}
                 className="group rounded-2xl bg-surface-container-lowest overflow-hidden shadow-ambient hover:shadow-ambient-lg transition-all duration-300"

@@ -10,6 +10,7 @@ import { AuthCodeCatcher } from "@/components/shared/auth-code-catcher";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics as VercelAnalytics } from "@vercel/analytics/next";
 import { BASE_URL } from "@/lib/site";
+import { getNavCountries } from "@/lib/nav-countries";
 import "./globals.css";
 
 const inter = Inter({
@@ -20,7 +21,10 @@ const inter = Inter({
 const notoSerif = Noto_Serif({
   variable: "--font-serif",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  // Only the weights the design uses (perf 2026-12-11): headings are
+  // font-semibold (600); body quotes / unweighted serif text are 400, and the
+  // italic pull-quotes (font-editorial italic) are 400 italic.
+  weight: ["400", "600"],
   style: ["normal", "italic"],
 });
 
@@ -58,15 +62,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const navCountries = await getNavCountries();
   return (
     <html lang="en" className={`${inter.variable} ${notoSerif.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-surface text-foreground">
-        <Header />
+        <Header countries={navCountries} />
         <main className="flex-1">{children}</main>
         <Footer />
         <Toaster />

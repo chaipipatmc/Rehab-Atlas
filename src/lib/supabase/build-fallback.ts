@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { isBuildPhase } from "./timeout";
+import { SupabaseUnavailableError, isBuildPhase } from "./timeout";
 
 /**
  * Revalidate interval for a page that had to be prerendered without data
@@ -38,4 +38,25 @@ export async function allowBuildFallback(
   );
   await shortenPageRevalidate();
   return true;
+}
+
+/**
+ * Run a cached loader that throws SupabaseUnavailableError on an outage.
+ * During `next build` an outage yields `empty` (via allowBuildFallback) so a
+ * statically prerendered list page (/centers, /blog) cannot fail the deploy;
+ * at runtime the error is rethrown so ISR keeps serving the last good copy.
+ */
+export async function withBuildFallback<T>(
+  load: () => Promise<T>,
+  empty: T,
+  context: string
+): Promise<T> {
+  try {
+    return await load();
+  } catch (err) {
+    if (err instanceof SupabaseUnavailableError && (await allowBuildFallback(context))) {
+      return empty;
+    }
+    throw err;
+  }
 }

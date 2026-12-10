@@ -12,7 +12,7 @@ const {
   resetBuildCircuit,
   throwIfUnavailable,
 } = await import("@/lib/supabase/timeout");
-const { allowBuildFallback } = await import("@/lib/supabase/build-fallback");
+const { allowBuildFallback, withBuildFallback } = await import("@/lib/supabase/build-fallback");
 
 const BUILD = "phase-production-build";
 const RUNTIME = "phase-production-server";
@@ -81,5 +81,36 @@ describe("allowBuildFallback", () => {
     await expect(allowBuildFallback("home", BUILD)).resolves.toBe(true);
     await expect(allowBuildFallback("home", RUNTIME)).resolves.toBe(false);
     await expect(allowBuildFallback("home", undefined)).resolves.toBe(false);
+  });
+});
+
+describe("withBuildFallback (static /centers and /blog)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const down = async (): Promise<number[]> => {
+    throw new SupabaseUnavailableError("t");
+  };
+
+  it("returns the empty value on an outage during the build", async () => {
+    vi.stubEnv("NEXT_PHASE", BUILD);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(withBuildFallback(down, [], "t")).resolves.toEqual([]);
+  });
+
+  it("rethrows at runtime so ISR keeps the last good copy", async () => {
+    vi.stubEnv("NEXT_PHASE", RUNTIME);
+    await expect(withBuildFallback(down, [], "t")).rejects.toBeInstanceOf(SupabaseUnavailableError);
+  });
+
+  it("rethrows other errors even during the build", async () => {
+    vi.stubEnv("NEXT_PHASE", BUILD);
+    const boom = async (): Promise<number[]> => {
+      throw new Error("bug");
+    };
+    await expect(withBuildFallback(boom, [], "t")).rejects.toThrow("bug");
+  });
+
+  it("passes data through when Supabase answers", async () => {
+    vi.stubEnv("NEXT_PHASE", BUILD);
+    await expect(withBuildFallback(async () => [1, 2], [], "t")).resolves.toEqual([1, 2]);
   });
 });

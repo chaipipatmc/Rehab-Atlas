@@ -20,3 +20,40 @@ export function canOptimizeImage(url: string | null | undefined): boolean {
     return false;
   }
 }
+
+// Article body images come from markdown as raw Unsplash URLs (often
+// ?w=1080 or no size at all, ~120 KB JPEG) but display at ~380 px on mobile
+// and ≤720 px in the max-w-3xl article column. Unsplash's CDN resizes and
+// converts on its own, so we size the URL and give the browser a srcset
+// instead of routing them through the Next image optimizer.
+const UNSPLASH_ARTICLE_WIDTHS = [480, 800, 1200] as const;
+export const ARTICLE_IMAGE_SIZES = "(max-width: 768px) calc(100vw - 2rem), 720px";
+
+function unsplashAtWidth(url: URL, width: number): string {
+  const u = new URL(url.toString());
+  u.searchParams.set("w", String(width));
+  u.searchParams.set("auto", "format");
+  u.searchParams.set("q", "70");
+  u.searchParams.set("fit", "max");
+  u.searchParams.delete("h");
+  u.searchParams.delete("dpr");
+  return u.toString();
+}
+
+export function articleImageSources(
+  src: string | undefined | null,
+): { src: string; srcSet?: string; sizes?: string } {
+  if (!src) return { src: "" };
+  let url: URL;
+  try {
+    url = new URL(src);
+  } catch {
+    return { src };
+  }
+  if (url.protocol !== "https:" || url.hostname !== "images.unsplash.com") return { src };
+  return {
+    src: unsplashAtWidth(url, 800),
+    srcSet: UNSPLASH_ARTICLE_WIDTHS.map((w) => `${unsplashAtWidth(url, w)} ${w}w`).join(", "),
+    sizes: ARTICLE_IMAGE_SIZES,
+  };
+}

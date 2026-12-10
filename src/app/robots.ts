@@ -14,6 +14,9 @@ export default function robots(): MetadataRoute.Robots {
           "/account/",
           "/api/",
           "/auth/",
+          // Internal rewrite targets for /centers?… and /blog?… (duplicates).
+          "/centers-search",
+          "/blog-search",
         ],
       },
     ],

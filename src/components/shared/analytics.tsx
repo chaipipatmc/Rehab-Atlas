@@ -165,7 +165,7 @@ export function CookieConsent() {
           </button>
         </div>
         <p className="text-[10px] text-muted-foreground mt-2 text-center">
-          <Link href="/pages/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link>
+          <Link prefetch={false} href="/pages/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link>
         </p>
       </div>
     </div>

@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createPublicClient } from "@/lib/supabase/server";
 import { countryToSlug, cityToSlug } from "@/lib/utils";
 import { canOptimizeImage } from "@/lib/images";
 import { Button } from "@/components/ui/button";
@@ -21,7 +20,7 @@ import type { Metadata } from "next";
 import type { Center, CenterPhoto } from "@/types/center";
 import { BreadcrumbJsonLd } from "@/components/shared/json-ld";
 
-// ISR: revalidate every 24h. Pre-rendered pairs stay fresh; new pairs render on demand.
+// ISR: revalidate every 24h. Pairs render on first request, then are cached.
 export const revalidate = 86400;
 export const dynamicParams = true;
 
@@ -67,68 +66,12 @@ function hasVariation(
   return new Set(values).size > 1;
 }
 
-/**
- * Pre-render the most popular comparison pairs at build time.
- * Takes top featured/rated centers, then pairs them within country (more natural matchups).
- * Falls back to ISR for any other valid slug combo.
- */
-export async function generateStaticParams() {
-  try {
-    const supabase = createAdminClient();
-    const { data: topCenters } = await supabase
-      .from("centers")
-      .select("slug, country, is_featured, editorial_overall, rating")
-      .eq("status", "published")
-      .order("is_featured", { ascending: false })
-      .order("editorial_overall", { ascending: false, nullsFirst: false })
-      .order("rating", { ascending: false, nullsFirst: false })
-      .limit(40);
-
-    if (!topCenters || topCenters.length < 2) return [];
-
-    // Group by country for natural same-country pairs
-    const byCountry = new Map<string, string[]>();
-    for (const c of topCenters) {
-      const key = c.country || "_other";
-      if (!byCountry.has(key)) byCountry.set(key, []);
-      byCountry.get(key)!.push(c.slug);
-    }
-
-    const params: { slug: string }[] = [];
-    const seen = new Set<string>();
-
-    // Within-country pairs
-    for (const slugs of byCountry.values()) {
-      for (let i = 0; i < slugs.length; i++) {
-        for (let j = i + 1; j < slugs.length; j++) {
-          const pair = [slugs[i], slugs[j]].sort();
-          const key = pair.join(SEPARATOR);
-          if (seen.has(key)) continue;
-          seen.add(key);
-          params.push({ slug: key });
-          if (params.length >= 80) break;
-        }
-        if (params.length >= 80) break;
-      }
-      if (params.length >= 80) break;
-    }
-
-    // Add top cross-country pairs (Thailand vs Bali, etc.) up to 100 total
-    const topSlugs = topCenters.slice(0, 12).map((c) => c.slug);
-    for (let i = 0; i < topSlugs.length && params.length < 100; i++) {
-      for (let j = i + 1; j < topSlugs.length && params.length < 100; j++) {
-        const pair = [topSlugs[i], topSlugs[j]].sort();
-        const key = pair.join(SEPARATOR);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        params.push({ slug: key });
-      }
-    }
-
-    return params;
-  } catch {
-    return [];
-  }
+// No paths at build time (perf 2026-12-11): prerendering every pair/city at
+// build hit Supabase hundreds of times in parallel and saturated the small DB
+// during each deploy. Declaring generateStaticParams (empty) keeps the route
+// ISR — each page renders on its first request, then is cached (revalidate).
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [];
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -139,7 +82,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: "Compare Rehab Centers — Rehab-Atlas" };
   }
 
-  const supabase = await createClient();
+  // Cookieless client keeps this page eligible for ISR (revalidate above).
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from("centers")
     .select("name, city, country, short_description")
@@ -187,8 +131,9 @@ export default async function CompareSlugPage({ params }: PageProps) {
 
   if (slugs.length < 2) notFound();
 
-  const supabase = await createClient();
-  const { data } = await supabase
+  // Cookieless client keeps this page eligible for ISR (revalidate above).
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
     .from("centers")
     .select(
       "*, photos:center_photos(id, center_id, url, alt_text, sort_order, is_primary)",
@@ -198,6 +143,9 @@ export default async function CompareSlugPage({ params }: PageProps) {
     .order("sort_order", { referencedTable: "center_photos" })
     .limit(1, { referencedTable: "center_photos" });
 
+  // A Supabase error/timeout must not become a cached notFound() — throw so
+  // ISR keeps serving the previous copy.
+  if (error) throw error;
   if (!data || data.length < 2) notFound();
 
   // Preserve URL order
@@ -722,7 +670,7 @@ export default async function CompareSlugPage({ params }: PageProps) {
                 const city = cities[0];
                 const country = countries[0];
                 return (
-                  <Link
+                  <Link prefetch={false}
                     href={`/rehab-in/${countryToSlug(country)}/${cityToSlug(city)}`}
                     className="text-xs bg-primary/10 text-primary font-medium rounded-full px-3 py-1.5 hover:bg-primary/20 transition-colors"
                   >
@@ -735,7 +683,7 @@ export default async function CompareSlugPage({ params }: PageProps) {
             {[
               ...new Set(centers.map((c) => c.country).filter(Boolean)),
             ].map((country) => (
-              <Link
+              <Link prefetch={false}
                 key={country}
                 href={`/rehab-in/${countryToSlug(country as string)}`}
                 className="text-xs bg-surface-container-high text-foreground rounded-full px-3 py-1.5 hover:bg-primary/10 hover:text-primary transition-colors"

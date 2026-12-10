@@ -677,7 +677,7 @@ export default async function CountryRehabPage({ params }: PageProps) {
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                 {citiesByCount.map(([cityName, count]) => (
-                  <Link
+                  <Link prefetch={false}
                     key={cityName}
                     href={`/rehab-in/${slug}/${cityToSlug(cityName)}`}
                     className="flex items-center justify-between p-4 rounded-xl bg-surface-container-lowest shadow-ambient hover:shadow-ambient-lg transition-all duration-300 group"
