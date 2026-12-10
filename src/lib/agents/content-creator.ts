@@ -19,6 +19,19 @@ import {
   type DedupResult,
   type DedupCandidate,
 } from "@/lib/agents/content-dedup";
+import {
+  IMAGE_LICENSE,
+  IMAGE_SOURCE,
+  collectArticlePhotos,
+  coverImageBlock,
+  imageReadiness,
+  inlineImageBlock,
+  placeInlineImages,
+  requiredInlineImages,
+  safeImageQueries,
+  trackUnsplashDownload,
+  unsplashPhotoKey,
+} from "@/lib/content/article-images";
 
 // How many times we'll ask Claude to rewrite an article that came back as a
 // duplicate before we give up and save the last attempt as a flagged draft
@@ -214,6 +227,17 @@ function draftClaimIssues(content: string): string[] {
   return issues;
 }
 
+/**
+ * Draft readiness for the review queue. Claim issues or missing images
+ * (no cover / too few inline images) → needs_info, never "approve".
+ */
+export function draftRecommendation(
+  claimIssues: string[],
+  images: { ready: boolean },
+): "approve" | "needs_info" {
+  return claimIssues.length || !images.ready ? "needs_info" : "approve";
+}
+
 function slugify(title: string): string {
   return title
     .toLowerCase()
@@ -244,136 +268,11 @@ async function getUsedImageUrls(): Promise<Set<string>> {
     // Match all markdown image URLs: ![...](url)
     const matches = content.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g);
     for (const m of matches) {
-      // Extract the base Unsplash photo ID to catch width/quality variants
-      const url = m[1];
-      const idMatch = url.match(/images\.unsplash\.com\/photo-([^?/]+)/);
-      if (idMatch) {
-        used.add(idMatch[1]); // Store just the photo ID
-      } else {
-        used.add(url);
-      }
+      // Store the base Unsplash photo ID to catch width/quality variants
+      used.add(unsplashPhotoKey(m[1]));
     }
   }
   return used;
-}
-
-/**
- * Search for images from Unsplash (primary) + Pexels (fallback).
- * Excludes already-used images. Returns up to `count` unique URLs.
- */
-async function searchImages(query: string, count: number = 5, usedImages?: Set<string>): Promise<string[]> {
-  const used = usedImages || await getUsedImageUrls();
-  let results: string[] = [];
-
-  // 1. Try Unsplash first
-  results = await searchUnsplash(query, count, used);
-
-  // 2. If not enough, try Pexels as fallback
-  if (results.length < count) {
-    const pexelsResults = await searchPexels(query, count - results.length, used);
-    results.push(...pexelsResults);
-  }
-
-  // 3. If still not enough, try alternate search terms
-  if (results.length < count) {
-    const altQueries = ["wellness recovery peaceful", "therapy healing calm", "nature meditation serene"];
-    for (const altQ of altQueries) {
-      if (results.length >= count) break;
-      const alt = await searchUnsplash(altQ, count - results.length, used);
-      results.push(...alt);
-      if (results.length < count) {
-        const altPexels = await searchPexels(altQ, count - results.length, used);
-        results.push(...altPexels);
-      }
-    }
-  }
-
-  return results;
-}
-
-/**
- * Search Unsplash for images.
- */
-async function searchUnsplash(query: string, count: number, used: Set<string>): Promise<string[]> {
-  const accessKey = process.env.UNSPLASH_ACCESS_KEY?.trim();
-  if (!accessKey) return [];
-
-  const results: string[] = [];
-
-  for (let page = 1; page <= 4 && results.length < count; page++) {
-    try {
-      const response = await fetch(
-        `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&orientation=landscape&per_page=15&page=${page}`,
-        { headers: { Authorization: `Client-ID ${accessKey}` } }
-      );
-
-      if (!response.ok) break;
-
-      const data = await response.json();
-      const photos = data.results || [];
-      if (photos.length === 0) break;
-
-      for (const p of photos) {
-        if (results.length >= count) break;
-        const urls = (p as Record<string, unknown>).urls as Record<string, string> | undefined;
-        const url = urls?.regular || urls?.small;
-        if (!url) continue;
-
-        const idMatch = url.match(/images\.unsplash\.com\/photo-([^?/]+)/);
-        const photoId = idMatch ? idMatch[1] : url;
-        if (used.has(photoId)) continue;
-
-        results.push(url);
-        used.add(photoId);
-      }
-    } catch {
-      break;
-    }
-  }
-
-  return results;
-}
-
-/**
- * Search Pexels for images (free fallback).
- * Requires PEXELS_API_KEY env var. Free: 200 requests/hour.
- */
-async function searchPexels(query: string, count: number, used: Set<string>): Promise<string[]> {
-  const apiKey = process.env.PEXELS_API_KEY?.trim();
-  if (!apiKey) return [];
-
-  const results: string[] = [];
-
-  try {
-    const response = await fetch(
-      `https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&orientation=landscape&per_page=${Math.min(count * 3, 30)}`,
-      { headers: { Authorization: apiKey } }
-    );
-
-    if (!response.ok) return [];
-
-    const data = await response.json();
-    const photos = data.photos || [];
-
-    for (const p of photos) {
-      if (results.length >= count) break;
-      const src = (p as Record<string, unknown>).src as Record<string, string> | undefined;
-      const url = src?.large2x || src?.large || src?.medium;
-      if (!url) continue;
-
-      // Extract Pexels photo ID for dedup
-      const idMatch = url.match(/pexels\.com\/photo\/(\d+)/);
-      const photoId = idMatch ? `pexels-${idMatch[1]}` : url;
-      if (used.has(photoId)) continue;
-
-      results.push(url);
-      used.add(photoId);
-    }
-  } catch {
-    // Pexels not available
-  }
-
-  return results;
 }
 
 /**
@@ -534,10 +433,10 @@ PILLAR LINKING — REQUIRED (per CONTENT_STRATEGY.md §6):
 - If the topic mentions a specific country or city, naturally include one country/city hub reference (the auto-linker will link it).
 - Mention that readers can compare programs side-by-side or take an assessment at least once.
 
-IMAGE PLACEHOLDERS:
-- Insert exactly 3-4 image placeholders between sections using this format: {{IMAGE_1}}, {{IMAGE_2}}, {{IMAGE_3}}, {{IMAGE_4}}
+IMAGE PLACEHOLDERS (every draft must carry inline images):
+- Insert exactly 3 image placeholders between sections using this format: {{IMAGE_1}}, {{IMAGE_2}}, {{IMAGE_3}}
 - Place them BETWEEN sections (after an H2 heading's content, before the next H2)
-- Do NOT put them at the very beginning or end — spread them evenly through the article
+- Do NOT put them at the very beginning, at the end, or inside the FAQ section — spread them evenly through the article
 - Each placeholder should be on its own line
 
 SEO RULES:
@@ -553,7 +452,7 @@ Return a JSON object with:
   "meta_title": "SEO title tag, max 65 characters",
   "meta_description": "SEO meta description, max 155 characters, include CTA",
   "slug": "url-friendly-slug",
-  "image_queries": ["5 specific image search queries for this article - each should find a photo that visually represents a key section of this specific article. Be descriptive and specific to THIS topic, not generic. Example for an article about EMDR therapy: 'therapist guiding patient through EMDR session', 'brain neural pathways healing illustration', 'woman in therapy session peaceful office', 'trauma recovery support group therapy', 'calm meditation mindfulness practice'"]
+  "image_queries": ["5 short Unsplash search queries for calm, generic visual scenes that fit a section of THIS article: nature, the sea, a forest path, sunrise, an open notebook, hands holding a cup, two people holding hands, a family walking seen from behind, a quiet garden. NEVER ask for patients, sick, sad or crying people, faces or portraits, hospitals or clinics, drugs, pills, needles, alcohol, smoking, disturbing scenes, logos, signs, or any treatment center. Example: 'forest path morning light', 'family walking on beach from behind', 'open notebook on wooden table', 'calm sea horizon', 'hands holding warm cup'"]
 }`,
       messages: [
         {
@@ -794,68 +693,51 @@ async function writeOneArticle(
   const finalArticle = article!;
   const finalDedupResult = dedupResult!;
 
-  // Use article-specific image queries from Claude, fall back to topic-based.
-  // Track each image alongside the descriptive query that produced it so we
-  // can use it as alt text for accessibility and image SEO.
-  const articleQueries = finalArticle.image_queries || [];
-  const imagePairs: Array<{ url: string; alt: string }> = [];
+  // Images (board decision 2026-12-10): cover + at least 1 inline image
+  // (2 for articles over ~1,200 words), Unsplash only, safe generic scenes,
+  // alt text + "Photo by <name> on Unsplash" credit on every image.
+  const bodyWordCount = finalArticle.content.split(/\s+/).filter(Boolean).length;
+  const inlineRequired = requiredInlineImages(bodyWordCount);
+  const accessKey = process.env.UNSPLASH_ACCESS_KEY?.trim() || null;
+  const { cover, inline } = await collectArticlePhotos({
+    queries: safeImageQueries(finalArticle.image_queries || [], category),
+    inlineTarget: 3,
+    used: usedImages ?? new Set<string>(),
+    accessKey,
+  });
 
-  if (articleQueries.length > 0) {
-    for (const q of articleQueries.slice(0, 5)) {
-      if (imagePairs.length >= 5) break;
-      const found = await searchImages(q, 1, usedImages);
-      if (found.length > 0) {
-        imagePairs.push({ url: found[0], alt: q });
-        usedImages?.add(found[0]);
-      }
+  const placement = placeInlineImages(finalArticle.content, inline.map(inlineImageBlock));
+  const placedInline = inline.slice(0, placement.placed);
+  let fullContent = placement.content;
+  if (cover) fullContent = `${coverImageBlock(cover)}\n\n${fullContent}`;
+
+  // Unsplash API guideline: register a download for every photo we use.
+  if (accessKey) {
+    for (const photo of [cover, ...placedInline]) {
+      if (photo) await trackUnsplashDownload(photo, { accessKey });
     }
   }
 
-  // Fallback: any remaining slots get topic-based search and a generic alt
-  // derived from the article topic.
-  if (imagePairs.length < 5) {
-    const fallbackQuery = topic.replace(/[^a-zA-Z ]/g, "").slice(0, 60);
-    const fallback = await searchImages(fallbackQuery, 5 - imagePairs.length, usedImages);
-    for (const url of fallback) {
-      imagePairs.push({ url, alt: topic });
-    }
-  }
-
-  const featured = imagePairs[0] || null;
-  const inline = imagePairs.slice(1);
-
-  // Sanitize alt text: strip characters that would break markdown image syntax.
-  function altSafe(s: string, fallback: string): string {
-    const cleaned = (s || "")
-      .replace(/[\[\]()\n\r"]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 120);
-    return cleaned || fallback;
-  }
-
-  // Build content with featured image and inline images
-  let fullContent = finalArticle.content;
-
-  // Replace image placeholders with real Unsplash images + descriptive alt text
-  for (let i = 0; i < 4; i++) {
-    const placeholder = `{{IMAGE_${i + 1}}}`;
-    if (fullContent.includes(placeholder) && inline[i]) {
-      const alt = altSafe(inline[i].alt, topic);
-      fullContent = fullContent.replace(placeholder, `\n![${alt}](${inline[i].url})\n`);
-    } else {
-      // Remove unused placeholders
-      fullContent = fullContent.replace(placeholder, "");
-    }
-  }
-
-  // Prepend featured image. The "featured" alt is a marker the renderer uses
-  // to extract+strip the hero image; the descriptive text rides as the
-  // markdown title attribute so it can be promoted to img@alt at render time.
-  if (featured) {
-    const alt = altSafe(featured.alt, topic);
-    fullContent = `![featured](${featured.url} "${alt}")\n\n${fullContent}`;
-  }
+  const imageCheck = imageReadiness({
+    hasCover: !!cover,
+    inlinePlaced: placedInline.length,
+    inlineRequired,
+  });
+  const imageRecords = [
+    ...(cover ? [{ role: "cover" as const, photo: cover }] : []),
+    ...placedInline.map((photo) => ({ role: "inline" as const, photo })),
+  ].map(({ role, photo }) => ({
+    role,
+    source: IMAGE_SOURCE,
+    license: IMAGE_LICENSE,
+    unsplash_id: photo.id,
+    url: photo.url,
+    alt: photo.alt,
+    photographer: photo.photographerName,
+    photographer_url: photo.photographerUrl,
+    photo_page: photo.photoPageUrl,
+    query: photo.query,
+  }));
 
   // Ensure unique slug
   const admin = createAdminClient();
@@ -925,6 +807,7 @@ async function writeOneArticle(
 
   // Calculate word count
   const wordCount = finalArticle.content.split(/\s+/).length;
+  const claimIssues = draftClaimIssues(finalArticle.content);
 
   // Create agent task for admin approval
   await createAgentTask({
@@ -936,15 +819,20 @@ async function writeOneArticle(
       slug: finalSlug,
       category,
       word_count: wordCount,
-      has_featured_image: !!featured,
-      image_url: featured?.url ?? null,
-      inline_images: inline.length,
+      has_featured_image: !!cover,
+      image_url: cover?.url ?? null,
+      inline_images: placedInline.length,
+      inline_images_required: inlineRequired,
+      image_source: IMAGE_SOURCE,
+      image_license: IMAGE_LICENSE,
+      images: imageRecords,
+      image_issues: imageCheck.issues,
       meta_title: finalArticle.meta_title,
       meta_description: finalArticle.meta_description,
-      claim_issues: draftClaimIssues(finalArticle.content),
+      claim_issues: claimIssues,
     },
-    ai_summary: `New article drafted: "${finalArticle.title}" (${wordCount} words, ${category})${draftClaimIssues(finalArticle.content).length ? ` — CLAIM ISSUES: ${draftClaimIssues(finalArticle.content).join("; ")}` : ""}`,
-    ai_recommendation: draftClaimIssues(finalArticle.content).length ? "needs_info" : "approve",
+    ai_summary: `New article drafted: "${finalArticle.title}" (${wordCount} words, ${category})${claimIssues.length ? ` — CLAIM ISSUES: ${claimIssues.join("; ")}` : ""}${imageCheck.ready ? "" : ` — MISSING IMAGES: ${imageCheck.issues.join("; ")}`}`,
+    ai_recommendation: draftRecommendation(claimIssues, imageCheck),
     confidence: 0.85,
   });
 
@@ -957,8 +845,9 @@ async function writeOneArticle(
       slug: finalSlug,
       category,
       word_count: wordCount,
-      has_image: !!featured,
-      total_images: imagePairs.length,
+      has_image: !!cover,
+      total_images: (cover ? 1 : 0) + placedInline.length,
+      image_issues: imageCheck.issues,
       internal_links_added: linksAdded.length,
       dedup_status: finalDedupResult.isDuplicate ? "flagged" : "clear",
       dedup_closest_slug: finalDedupResult.closestMatch?.slug ?? null,
