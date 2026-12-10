@@ -95,9 +95,15 @@ export async function getAgentConfig(): Promise<Record<AgentType, boolean>> {
 export async function setAgentEnabled(agentType: AgentType, enabled: boolean): Promise<void> {
   const admin = createAdminClient();
 
-  // Upsert into site_settings
+  // Upsert into site_settings. updated_at has only a DEFAULT (no trigger), so
+  // set it explicitly — otherwise a toggle keeps the row's original timestamp
+  // and the admin/heartbeat views can't tell when an agent was switched.
   await admin.from("site_settings").upsert(
-    { key: `agent_${agentType}_enabled`, value: String(enabled) },
+    {
+      key: `agent_${agentType}_enabled`,
+      value: String(enabled),
+      updated_at: new Date().toISOString(),
+    },
     { onConflict: "key" }
   );
 }

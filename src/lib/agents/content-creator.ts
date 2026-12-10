@@ -12,6 +12,7 @@ import { isAgentEnabled } from "@/lib/agents/config";
 import { logClaudeUsage } from "@/lib/api-usage";
 import { autoLinkArticle } from "@/lib/agents/auto-linker";
 import { inferPillar } from "@/lib/pillars";
+import { contentClaimIssues } from "@/lib/content/claims";
 import {
   checkDuplicate,
   persistDedupVerdict,
@@ -47,7 +48,7 @@ const TOPIC_CATEGORIES = [
     topics: [
       "Inpatient vs. Outpatient Rehab: Which Is Right for You?",
       "What to Expect During Detox: A Complete Guide",
-      "Luxury Rehab Programs: Are They Worth the Investment?",
+      "What Separates One Residential Program From Another: Questions for Families",
       "Holistic Addiction Treatment: Mind, Body, and Spirit Recovery",
       "Cognitive Behavioral Therapy in Addiction Treatment",
       "12-Step Programs: How They Work and Who They Help",
@@ -91,7 +92,7 @@ const TOPIC_CATEGORIES = [
     category: "practical-guides",
     topics: [
       "How to Choose the Right Rehab Center: A Step-by-Step Guide",
-      "How Much Does Rehab Cost? A Global Price Comparison",
+      "What Drives the Length and Intensity of a Rehab Program",
       "Insurance and Rehab: What's Covered and What's Not",
       "What to Pack for Rehab: The Essential Checklist",
       "How Long Should You Stay in Rehab? Finding the Right Duration",
@@ -108,7 +109,7 @@ const TOPIC_CATEGORIES = [
       "Rehab Abroad: Why More People Are Choosing International Treatment",
       "Thailand as a Rehab Destination: What You Need to Know",
       "Bali Rehabilitation Centers: Healing in Paradise",
-      "Rehab in India: Affordable Treatment Without Compromise",
+      "Rehab in India: What Families Should Ask Before Choosing a Program",
       "Why Canada Is Becoming a Top Choice for Addiction Treatment",
       "Rehab in Australia: Programs, Costs, and What to Expect",
       "South Africa's Growing Reputation for Quality Rehabilitation",
@@ -133,7 +134,7 @@ const TOPIC_CATEGORIES = [
     ],
   },
   // Family-first additions — written explicitly for the family member doing the research
-  // (per Hills-style insight: ~70% of rehab inquiries come from family, not patients themselves)
+  // (most rehab inquiries come from family members rather than patients — internal estimate, not a published figure)
   {
     category: "family-recognition",
     topics: [
@@ -156,12 +157,27 @@ const TOPIC_CATEGORIES = [
       "Convincing Your Adult Child to Enter Rehab Without Forcing Them",
       "Should You Send Your Loved One to Rehab Abroad? A Family Cost-Benefit Guide",
       "Inpatient vs. Outpatient for a Loved One Who Won't Leave Town",
-      "How to Pay for a Family Member's Rehab Without Going Bankrupt",
+      "Planning Ahead: Questions to Ask a Center About Fees and Refund Policies",
       "What to Look for When Touring a Rehab Center (Or Asking Questions Remotely)",
       "Should You Tell Extended Family Your Loved One Is in Rehab?",
       "Choosing Between Local Rehab and Sending Your Loved One Far Away",
-      "Red Flags When Vetting a Rehab Center for a Family Member",
+      "Red Flags When Researching a Rehab Center for a Family Member",
       "How to Handle a Loved One Who Refuses Rehab",
+    ],
+  },
+  {
+    category: "apac-rehab-abroad",
+    topics: [
+      "Getting a Loved One to Rehab Abroad: Medications, Records and Travel",
+      "Supporting a Loved One in Rehab Overseas: Calls, Visits and Time Zones",
+      "Coming Home From Rehab Abroad: Handing Over Care to Providers at Home",
+      "Choosing Between Rehab in Thailand, Bali and Malaysia: Questions for Families",
+      "Rehab Abroad for Families in Singapore and Hong Kong: What to Ask First",
+      "Rehab Abroad for Australian and New Zealand Families: Planning the Trip",
+      "Language, Culture and Family Programs When Choosing a Rehab in Asia",
+      "When Your Loved One Is an Expat in Asia: Finding Treatment Close to Where They Live",
+      "Questions to Ask a Rehab Abroad About Dual Diagnosis Care Before Admission",
+      "How Families Can Take Part in Treatment Remotely From Another Country",
     ],
   },
   {
@@ -180,6 +196,23 @@ const TOPIC_CATEGORIES = [
     ],
   },
 ];
+
+// Public-claim and sourcing checks shown to the human reviewer. Mirrors
+// tests/public-copy-claims.test.ts and src/lib/content/claims.ts.
+const DRAFT_BANNED: Array<[RegExp, string]> = [
+  [/\b(?:verified|vetted|screened|hand-picked)\s+(?:centers?|centres?|facilities|programs?|listings?|partners?|rehab)/i, "verified/vetted claim"],
+  [/\b(?:our|the)\s+(?:center\s+)?directory\s+(?:includes|lists)\s+only\b/i, "'directory includes only' claim"],
+  [/\bthe hills\b/i, "mentions The Hills"],
+  [/(?:\$|US\$|USD|THB|฿|baht|€|£)\s?\d/i, "price/currency figure"],
+  [/\bcommission|referral fee/i, "commission/referral fee"],
+  [/\bguarantee(?:d|s)?\b|\bcures?\b(?!\s+is\b)/i, "cure/guarantee wording — check context"],
+  [/\b(?:19|20)\d\d study\b(?![^\n]*\]\(https?:)/i, "study cited without a link"],
+];
+function draftClaimIssues(content: string): string[] {
+  const issues = contentClaimIssues(content);
+  for (const [re, label] of DRAFT_BANNED) if (re.test(content)) issues.push(label);
+  return issues;
+}
 
 function slugify(title: string): string {
   return title
@@ -452,7 +485,17 @@ async function generateArticle(
       model: "claude-sonnet-5",
       thinking: { type: "disabled" },
       max_tokens: 12000,
-      system: `You are a senior health journalist and clinical editor writing for Rehab-Atlas, a global platform connecting people with rehabilitation centers. You have 15+ years of experience covering addiction, mental health, and recovery.
+      system: `You are an editor writing for Rehab-Atlas, a directory that helps families compare rehabilitation centers, with a focus on families choosing treatment abroad in the Asia-Pacific region. Rehab-Atlas articles are written by its editorial team; Rehab-Atlas has no clinical reviewers.
+
+HARD RULES — A DRAFT THAT BREAKS ANY OF THESE WILL BE REJECTED:
+- Never describe Rehab-Atlas, its directory or listed centers as "verified", "vetted", "accredited", "screened", "approved", "trusted" or "only the best". Rehab-Atlas lists centers; it does not certify them. You may explain what accreditation means in general.
+- Never claim the article was medically, clinically or professionally reviewed.
+- Never name a specific treatment center or brand, and never mention The Hills.
+- No prices, costs, fees, currency amounts, price comparisons, commissions or referral fees. Say "ask the center about fees" instead.
+- No cure, guarantee or success-rate claims ("cures", "guaranteed", "95% success").
+- Every statistic or study finding MUST carry an inline markdown link to the primary source page (WHO, NIDA, SAMHSA, CDC, NIH/PubMed, a national health ministry or a peer-reviewed DOI). If you cannot give a real, exact URL you are confident exists, leave the statistic out. Never cite "a 2019 study" without a link. Never invent quotes, experts, names or numbers.
+- Use the same figure for the same source every time; if unsure of the exact figure, omit it.
+- Write "general information, not medical advice" where clinical decisions come up, and send readers to their own doctor or the center's medical team.
 
 PRIMARY AUDIENCE — READ THIS FIRST:
 - Roughly 70% of readers are family members searching for help on behalf of a loved one — not patients themselves. Adult children worried about a parent. Spouses watching a marriage erode. Parents whose adult child has relapsed.
@@ -463,23 +506,23 @@ PRIMARY AUDIENCE — READ THIS FIRST:
 
 VOICE & TONE — THIS IS CRITICAL:
 - Write like a seasoned journalist, NOT like an AI. Your writing must feel like it was crafted by a real person with genuine expertise.
-- Open with a compelling hook — a surprising statistic, an expert quote, a piercing question, or a single observation about what families actually experience. NEVER start with a fictional character scenario (no "Sarah stared at her phone", no "John walked into the clinic"). NEVER start with a generic definition.
+- Open with a compelling hook — a piercing question or a single observation about what families actually experience (a statistic only if it is linked to its primary source). NEVER start with a fictional character scenario (no "Sarah stared at her phone", no "John walked into the clinic"). NEVER start with a generic definition.
 - Family-perspective hooks work well: "Most people don't recognize the early signs of meth use in someone they love." / "By the time a family decides to look up rehab options, they've usually been worrying for eighteen months."
 - Use varied sentence structure. Mix short punchy sentences with longer flowing ones. Avoid repetitive patterns.
 - Write in second-person ("you", "your loved one") when speaking to the family member directly. Use third-person ("families often find", "research shows") for context and evidence. Avoid first-person ("I", "my experience").
-- Use specific data and research instead of fictional anecdotes. Reference real studies, real statistics, real treatment approaches.
+- Use specific, linked data instead of fictional anecdotes. Fewer statistics with real links beat many unlinked ones.
 - Avoid AI-giveaway phrases: "In today's world", "It's important to note", "This comprehensive guide", "Let's dive in", "In this article we will explore", "It's worth noting", "journey", "landscape", "navigate", "crucial", "empower", "game-changer", "holistic approach"
 - NEVER use fictional character names or scenarios to open an article
 - Write with quiet confidence. Don't over-explain or hedge everything.
 - Vary paragraph lengths — some can be just one sentence for impact
-- Include real-world context: mention specific research studies by name, reference actual treatment approaches used at real facilities
+- Include real-world context: explain treatment approaches in general terms, without naming facilities
 
 STRUCTURE:
 - Write 1500-2000 words in markdown format
 - Use H2 (##) for main sections and H3 (###) for subsections
 - Be empathetic and non-judgmental — readers may be in crisis
 - NEVER give specific medical advice — always recommend consulting professionals
-- Include statistics with sources (WHO, NIDA, SAMHSA, Lancet, JAMA)
+- Statistics are optional; each one needs an inline link to its primary source (see HARD RULES)
 - Link naturally to [our assessment tool](/assessment) and [center directory](/centers) where relevant
 - End with a "Frequently Asked Questions" section with 5 FAQs using ### for each question
 - Include a brief, genuine conclusion — not a generic "you're not alone" ending
@@ -544,8 +587,8 @@ Return a JSON object with:
 
 // Default knobs — admin can override these via /admin/agents → settings,
 // stored in site_settings under agent_content_creator_setting_*.
-const DEFAULT_POOL_TARGET = 20;
-const DEFAULT_ARTICLES_PER_DAY = 3;
+const DEFAULT_POOL_TARGET = 3;
+const DEFAULT_ARTICLES_PER_DAY = 1;
 
 /**
  * Main function: write articles from the content calendar.
@@ -605,15 +648,21 @@ export async function createArticleDraft(options?: {
 
   console.log(`Content Creator: pool has ${totalInPool}/${POOL_TARGET} articles.`);
 
-  if (totalInPool >= POOL_TARGET && !options?.maxArticles) {
+  if (totalInPool >= POOL_TARGET) {
     console.log("Content Creator: pool is full, skipping");
     return { written: 0, poolSize: totalInPool };
   }
 
   // Calculate how many articles to draft
-  const articlesNeeded = options?.maxArticles || (
-    totalInPool >= POOL_TARGET ? ARTICLES_PER_DAY : POOL_TARGET - totalInPool
+  // Hard cap: never more than articles_per_run per call, never past
+  // pool_target (drafts + approved waiting for a human). The old formula let
+  // the cron route's maxArticles bypass the pool check, which drafted ~1,400
+  // Claude calls in July 2026 for ~70 published articles.
+  const articlesNeeded = Math.max(
+    0,
+    Math.min(options?.maxArticles ?? ARTICLES_PER_DAY, ARTICLES_PER_DAY, POOL_TARGET - totalInPool)
   );
+  if (articlesNeeded === 0) return { written: 0, poolSize: totalInPool };
   const daysToDraft = Math.ceil(articlesNeeded / ARTICLES_PER_DAY);
   console.log(`Content Creator: will draft up to ${articlesNeeded} articles (~${daysToDraft} days)`);
 
@@ -892,9 +941,10 @@ async function writeOneArticle(
       inline_images: inline.length,
       meta_title: finalArticle.meta_title,
       meta_description: finalArticle.meta_description,
+      claim_issues: draftClaimIssues(finalArticle.content),
     },
-    ai_summary: `New article drafted: "${finalArticle.title}" (${wordCount} words, ${category})`,
-    ai_recommendation: "approve",
+    ai_summary: `New article drafted: "${finalArticle.title}" (${wordCount} words, ${category})${draftClaimIssues(finalArticle.content).length ? ` — CLAIM ISSUES: ${draftClaimIssues(finalArticle.content).join("; ")}` : ""}`,
+    ai_recommendation: draftClaimIssues(finalArticle.content).length ? "needs_info" : "approve",
     confidence: 0.85,
   });
 

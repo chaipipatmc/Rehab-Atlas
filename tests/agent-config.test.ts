@@ -1,17 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 
 const like = vi.fn();
+const upsert = vi.fn();
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => ({
       select: () => ({
         like: (col: string, pattern: string) => like(table, col, pattern),
       }),
+      upsert: (row: unknown, opts: unknown) => upsert(table, row, opts),
     }),
   }),
 }));
 
-const { getAgentConfig } = await import("@/lib/agents/config");
+const { getAgentConfig, setAgentEnabled } = await import("@/lib/agents/config");
 
 describe("getAgentConfig", () => {
   it("reads every toggle in one query and keeps defaults for unset keys", async () => {
@@ -40,5 +42,23 @@ describe("getAgentConfig", () => {
     like.mockRejectedValue(new Error("down"));
     const cfg = await getAgentConfig();
     expect(Object.values(cfg).every((v) => v === false)).toBe(true);
+  });
+});
+
+describe("setAgentEnabled", () => {
+  it("upserts the toggle with a fresh updated_at", async () => {
+    upsert.mockResolvedValue({ error: null });
+    const before = Date.now();
+    await setAgentEnabled("content_creator", true);
+    expect(upsert).toHaveBeenCalledTimes(1);
+    const [table, row, opts] = upsert.mock.calls[0];
+    expect(table).toBe("site_settings");
+    expect(opts).toEqual({ onConflict: "key" });
+    expect(row.key).toBe("agent_content_creator_enabled");
+    expect(row.value).toBe("true");
+    const ts = Date.parse(row.updated_at);
+    expect(Number.isFinite(ts)).toBe(true);
+    expect(ts).toBeGreaterThanOrEqual(before - 1000);
+    expect(ts).toBeLessThanOrEqual(Date.now() + 1000);
   });
 });

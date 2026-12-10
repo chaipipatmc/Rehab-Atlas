@@ -12,8 +12,6 @@ import { autoApproveContent } from "@/lib/agents/content-auto-approve";
 
 export const maxDuration = 300;
 
-// Max articles per single serverless invocation (budget ~60s each, 4.5min safety)
-const BATCH_SIZE = 4;
 
 export async function POST(request: Request) {
   const isCron = verifyCronSecret(request);
@@ -30,26 +28,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const startTime = Date.now();
-    const SAFE_DURATION_MS = 270000; // 4.5 minutes safety margin
-    let totalWritten = 0;
-    let poolSize = 0;
 
-    // Loop: draft batches until pool is full or time runs out
-    while (Date.now() - startTime < SAFE_DURATION_MS) {
-      const result = await createArticleDraft({
-        maxArticles: BATCH_SIZE,
-        skipWeekendCheck: !isCron, // Allow manual triggers on weekends
-      });
-
-      totalWritten += result.written;
-      poolSize = result.poolSize;
-
-      // Stop if nothing was written (pool full, no topics, or agent disabled)
-      if (result.written === 0) break;
-
-      console.log(`Content Creator: batch done — ${totalWritten} total, pool at ${poolSize}, elapsed ${Math.round((Date.now() - startTime) / 1000)}s`);
-    }
+    // One capped call per run (articles_per_run, pool_target). No fill loop:
+    // drafts wait for a human in /admin, so there is no reason to batch.
+    const result = await createArticleDraft({ skipWeekendCheck: !isCron });
+    const totalWritten = result.written;
+    const poolSize = result.poolSize;
 
     // Auto-approve pending drafts even when no new articles were written —
     // gating this on written > 0 deadlocks the pipeline when the pool is

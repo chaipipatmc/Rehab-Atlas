@@ -27,7 +27,7 @@
     },
     {
       "path": "/api/agents/content-creator",
-      "schedule": "0 6 * * 1-5"
+      "schedule": "0 6 * * 1,3,5"
     },
     {
       "path": "/api/agents/content-scheduler",
